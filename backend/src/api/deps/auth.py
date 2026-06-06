@@ -9,17 +9,12 @@ from __future__ import annotations
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
+import bcrypt
 from fastapi import Depends, HTTPException, status
 from fastapi.security import OAuth2PasswordBearer
 from jose import JWTError, jwt
-from passlib.context import CryptContext
 
 from src.config import settings
-
-# ---------------------------------------------------------------------------
-# 密码哈希上下文（bcrypt）
-# ---------------------------------------------------------------------------
-pwd_context = CryptContext(schemes=["bcrypt"], deprecated="auto")
 
 # ---------------------------------------------------------------------------
 # OAuth2 令牌提取器 — 从 Authorization: Bearer <token> 中提取 JWT
@@ -37,7 +32,10 @@ def verify_password(plain_password: str, hashed_password: str) -> bool:
     Returns:
         bool: 匹配返回 True，否则返回 False。
     """
-    return pwd_context.verify(plain_password, hashed_password)
+    return bcrypt.checkpw(
+        plain_password.encode("utf-8"),
+        hashed_password.encode("utf-8"),
+    )
 
 
 def get_password_hash(password: str) -> str:
@@ -49,7 +47,10 @@ def get_password_hash(password: str) -> str:
     Returns:
         str: bcrypt 哈希后的密文。
     """
-    return pwd_context.hash(password)
+    return bcrypt.hashpw(
+        password.encode("utf-8"),
+        bcrypt.gensalt(),
+    ).decode("utf-8")
 
 
 def create_access_token(data: dict[str, Any]) -> str:

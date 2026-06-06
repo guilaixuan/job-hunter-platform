@@ -1,5 +1,6 @@
 "use client";
 
+import { useState, useEffect } from "react";
 import { useParams, useRouter } from "next/navigation";
 import Link from "next/link";
 import {
@@ -17,10 +18,12 @@ import {
   Factory,
   LogIn,
   AlertCircle,
+  Loader2,
 } from "lucide-react";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useMutation } from "@tanstack/react-query";
 import { api } from "@/lib/api-client";
-import { formatSalary, formatRelativeDate } from "@/lib/utils";
+import { formatSalary, formatRelativeDate, cn } from "@/lib/utils";
+import { useToast } from "@/components/ui/toast";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
@@ -220,8 +223,59 @@ export default function JobDetailPage() {
   const id = params.id;
   const router = useRouter();
   const { isAuthenticated } = useAuthStore();
+  const { addToast } = useToast();
 
-  // --- Fetch job detail ---
+  const [isFavorited, setIsFavorited] = useState(false);
+  const [isApplied, setIsApplied] = useState(false);
+  const [isApplying, setIsApplying] = useState(false);
+
+  // Check favorites from localStorage on mount
+  useEffect(() => {
+    try {
+      const favs: string[] = JSON.parse(localStorage.getItem("job_favorites") || "[]");
+      setIsFavorited(favs.includes(id));
+    } catch { /* ignore */ }
+  }, [id]);
+
+  // Check real application status
+  useEffect(() => {
+    if (!id || !isAuthenticated) return;
+    api.get<{ items: Array<{ id: string }> }>(`/applications?job_id=${id}`)
+      .then((res) => {
+        setIsApplied(res.items && res.items.length > 0);
+      })
+      .catch(() => { /* ignore */ });
+  }, [id, isAuthenticated]);
+
+  const applyMutation = useMutation({
+    mutationFn: () => api.post("/applications", { job_id: id }),
+    onSuccess: () => {
+      setIsApplied(true);
+      addToast({ title: "投递成功", description: "简历已成功投递", variant: "success" });
+    },
+    onError: (err: unknown) => {
+      const message = err instanceof Error ? err.message : "投递失败，请稍后重试";
+      addToast({ title: "投递失败", description: message, variant: "error" });
+    },
+  });
+
+  const handleFavorite = () => {
+    try {
+      const favs: string[] = JSON.parse(localStorage.getItem("job_favorites") || "[]");
+      let next: string[];
+      if (isFavorited) {
+        next = favs.filter((jid) => jid !== id);
+      } else {
+        if (!favs.includes(id)) next = [...favs, id];
+        else next = favs;
+      }
+      localStorage.setItem("job_favorites", JSON.stringify(next));
+      setIsFavorited(!isFavorited);
+      addToast({ title: isFavorited ? "已取消收藏" : "已收藏", variant: "success" });
+    } catch {
+      addToast({ title: "操作失败", variant: "error" });
+    }
+  };
   const {
     data: job,
     isLoading: jobLoading,
@@ -229,7 +283,10 @@ export default function JobDetailPage() {
     error,
   } = useQuery<JobDetail>({
     queryKey: ["job", id],
-    queryFn: () => api.get<JobDetail>("/jobs/" + id),
+    queryFn: async () => {
+      const res = await api.get<{ job: JobDetail; similar_jobs: SimilarJob[] }>("/jobs/" + id);
+      return res.job;
+    },
     enabled: !!id,
     retry: 1,
   });
@@ -241,9 +298,6 @@ export default function JobDetailPage() {
     enabled: !!id && !!job,
     retry: 1,
   });
-
-  // --- Determine applied-hero variant ---
-  const isApplied = false; // TODO: wire to real application status
 
   // ═══════════════════════════════════════════
   // Loading
@@ -384,22 +438,43 @@ export default function JobDetailPage() {
                       variant="outline"
                       size="lg"
                       className="gap-2 flex-1 sm:flex-initial"
+                      onClick={handleFavorite}
                     >
-                      <Heart className="h-5 w-5" />
-                      收藏
+                      <Heart
+                        className={cn(
+                          "h-5 w-5",
+                          isFavorited && "fill-red-500 text-red-500"
+                        )}
+                      />
+                      {isFavorited ? "已收藏" : "收藏"}
                     </Button>
                     <Button
                       variant="gradient"
                       size="lg"
                       className="gap-2 flex-1 sm:flex-initial"
+                      disabled={isApplied || isApplying}
                       onClick={() => {
-                        if (job.url) {
-                          window.open(job.url, "_blank", "noopener,noreferrer");
+                        if (!isAuthenticated) {
+                          router.push(
+                            "/login?redirect=" +
+                              encodeURIComponent(window.location.pathname)
+                          );
+                          return;
+                        }
+                        if (!isApplied) {
+                          setIsApplying(true);
+                          applyMutation.mutate(undefined, {
+                            onSettled: () => setIsApplying(false),
+                          });
                         }
                       }}
                     >
-                      <Send className="h-5 w-5" />
-                      立即投递
+                      {isApplying ? (
+                        <Loader2 className="h-5 w-5 animate-spin" />
+                      ) : (
+                        <Send className="h-5 w-5" />
+                      )}
+                      {isApplied ? "已投递" : isApplying ? "投递中..." : "立即投递"}
                     </Button>
                   </div>
                   {/* Posted Time */}

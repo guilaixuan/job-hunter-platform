@@ -409,14 +409,22 @@ class ApplicationService:
         self,
         user_id: UUID,
         status: Optional[str] = None,
+        job_id: Optional[UUID] = None,
+        date_from: Optional[str] = None,
+        date_to: Optional[str] = None,
+        keyword: Optional[str] = None,
         page: int = 1,
         page_size: int = 20,
     ) -> tuple[list[Application], int]:
-        """分页查询用户投递记录，支持按状态筛选。
+        """分页查询用户投递记录，支持多条件筛选。
 
         Args:
             user_id: 用户 ID。
-            status: 可选状态筛选（pending / queued / running / success / failed / blocked / cancelled）。
+            status: 可选状态筛选。
+            job_id: 可选按岗位 ID 筛选（用于检查是否已投递）。
+            date_from: 可选起始日期（YYYY-MM-DD）。
+            date_to: 可选结束日期（YYYY-MM-DD）。
+            keyword: 可选按岗位名称/公司名模糊搜索（需 JOIN jobs 表）。
             page: 页码，从 1 开始。
             page_size: 每页条数。
 
@@ -425,49 +433,62 @@ class ApplicationService:
         """
         offset = (page - 1) * page_size
 
-        # 计数查询
-        if status:
-            count_sql = text(
-                "SELECT COUNT(*) AS cnt FROM applications "
-                "WHERE user_id = :user_id AND status = :status"
-            )
-            count_params = {"user_id": str(user_id), "status": status}
-        else:
-            count_sql = text(
-                "SELECT COUNT(*) AS cnt FROM applications WHERE user_id = :user_id"
-            )
-            count_params = {"user_id": str(user_id)}
+        # 动态构建 WHERE 条件
+        conditions: list[str] = ["a.user_id = :user_id"]
+        params: dict[str, Any] = {"user_id": str(user_id)}
 
-        total_result = await self.db.execute(count_sql, count_params)
+        need_join: bool = keyword is not None
+
+        if status:
+            conditions.append("a.status = :status")
+            params["status"] = status
+        if job_id:
+            conditions.append("a.job_id = :job_id")
+            params["job_id"] = str(job_id)
+        if date_from:
+            conditions.append("DATE(a.created_at) >= :date_from")
+            params["date_from"] = date_from
+        if date_to:
+            conditions.append("DATE(a.created_at) <= :date_to")
+            params["date_to"] = date_to
+        if keyword:
+            need_join = True
+            conditions.append(
+                "(j.title ILIKE :keyword OR j.company ILIKE :keyword)"
+            )
+            params["keyword"] = f"%{keyword}%"
+
+        where_clause: str = " AND ".join(conditions)
+
+        if need_join:
+            from_clause: str = "FROM applications a LEFT JOIN jobs j ON a.job_id = j.id"
+        else:
+            from_clause = "FROM applications a"
+
+        # 计数查询
+        count_sql = text(f"SELECT COUNT(*) AS cnt {from_clause} WHERE {where_clause}")
+        total_result = await self.db.execute(count_sql, params)
         total = total_result.scalar_one()
 
         # 数据查询
-        if status:
+        if need_join:
             data_sql = text(
-                "SELECT * FROM applications "
-                "WHERE user_id = :user_id AND status = :status "
-                "ORDER BY created_at DESC "
-                "LIMIT :limit OFFSET :offset"
+                f"SELECT a.*, j.title AS job_title, j.company AS job_company, "
+                f"j.platform AS job_platform "
+                f"{from_clause} "
+                f"WHERE {where_clause} "
+                f"ORDER BY a.created_at DESC "
+                f"LIMIT :limit OFFSET :offset"
             )
-            data_params = {
-                "user_id": str(user_id),
-                "status": status,
-                "limit": page_size,
-                "offset": offset,
-            }
         else:
             data_sql = text(
-                "SELECT * FROM applications "
-                "WHERE user_id = :user_id "
-                "ORDER BY created_at DESC "
-                "LIMIT :limit OFFSET :offset"
+                f"SELECT a.* {from_clause} "
+                f"WHERE {where_clause} "
+                f"ORDER BY a.created_at DESC "
+                f"LIMIT :limit OFFSET :offset"
             )
-            data_params = {
-                "user_id": str(user_id),
-                "limit": page_size,
-                "offset": offset,
-            }
 
+        data_params = {**params, "limit": page_size, "offset": offset}
         result = await self.db.execute(data_sql, data_params)
         rows = [Application.from_row(dict(row._mapping)) for row in result.fetchall()]
 

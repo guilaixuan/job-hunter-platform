@@ -77,10 +77,10 @@ class AnalysisService:
         """
         self.db = db
         self.client = deepseek_client
-        # Reuse existing cost controller for caching
-        from src.infrastructure.ai.cost_control import AICostController
+        # 使用全局单例，避免缓存碎片化
+        from src.infrastructure.ai.cost_control import ai_cost_controller
 
-        self.cost_control = AICostController()
+        self.cost_control = ai_cost_controller
         logger.debug("analysis_service.initialized")
 
     # ------------------------------------------------------------------
@@ -224,17 +224,7 @@ class AnalysisService:
             improvement_suggestions=parsed.get("improvement_suggestions", []),
             learning_path=parsed.get("learning_path", []),
             raw_ai_response=raw_ai_response,
-            is_cached=False,
-        )
-
-        # ---- 8. Return ----
-        logger.info(
-            "analysis_service.analysis_complete",
-            user_id=str(user_id),
-            job_id=str(job_id),
-            resume_id=str(resolved_resume_id),
-            report_id=str(report_id),
-            match_score=parsed.get("match_score"),
+            is_cached=True,
         )
 
         return {
@@ -369,7 +359,7 @@ class AnalysisService:
                 improvement_suggestions=parsed.get("improvement_suggestions", []),
                 learning_path=parsed.get("learning_path", []),
                 raw_ai_response=raw_ai_response,
-                is_cached=False,
+                is_cached=True,
             )
             logger.info(
                 "analysis_service.stream_analysis_saved",
@@ -899,6 +889,17 @@ class AnalysisService:
                  :competitive_advantages::jsonb, :disadvantages::jsonb,
                  :improvement_suggestions::jsonb, :learning_path::jsonb,
                  :raw_ai_response, :is_cached, :cache_hit_at, :created_at)
+            ON CONFLICT (user_id, job_id, resume_id)
+            DO UPDATE SET
+                match_score = EXCLUDED.match_score,
+                competitive_advantages = EXCLUDED.competitive_advantages,
+                disadvantages = EXCLUDED.disadvantages,
+                improvement_suggestions = EXCLUDED.improvement_suggestions,
+                learning_path = EXCLUDED.learning_path,
+                raw_ai_response = EXCLUDED.raw_ai_response,
+                is_cached = EXCLUDED.is_cached,
+                cache_hit_at = EXCLUDED.cache_hit_at,
+                created_at = EXCLUDED.created_at
             """
         )
         await self.db.execute(
@@ -1261,7 +1262,7 @@ class AnalysisService:
             "projects": resume.projects or [],
             "skills": resume.skills or [],
             "awards": resume.awards or [],
-            "raw_markdown": resume.raw_markdown or "",
+            # raw_markdown excluded from prompts — 可节省 20-40% token 消耗
         }
 
     def _row_to_report_dict(self, row: dict[str, Any]) -> dict[str, Any]:

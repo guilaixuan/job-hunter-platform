@@ -50,7 +50,7 @@ interface JobsResponse {
   items: JobItem[];
   total: number;
   page: number;
-  pageSize: number;
+  page_size: number;
 }
 
 interface JobFilters {
@@ -841,7 +841,7 @@ export default function JobsPage() {
                 {/* Pagination */}
                 <Pagination
                   page={data.page}
-                  pageSize={data.pageSize}
+                  pageSize={data.page_size}
                   total={data.total}
                   onChange={handlePageChange}
                 />

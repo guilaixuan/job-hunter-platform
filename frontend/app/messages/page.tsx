@@ -28,24 +28,27 @@ import { Card } from "@/components/ui/card";
    ================================================================ */
 
 interface Conversation {
-  id: string;
   platform: string;
   peer_id: string;
   peer_name: string;
-  peer_avatar?: string;
-  last_message: string;
-  last_message_time: string;
+  latest_content: string;
+  latest_direction: string;
+  latest_timestamp: string;
   unread_count: number;
-  auto_reply_enabled: boolean;
+  latest_is_auto_reply: boolean;
 }
 
 interface Message {
   id: string;
-  conversation_id: string;
-  sender_type: "self" | "peer" | "auto_reply";
+  sender_id: string;
+  receiver_id: string;
   content: string;
-  created_at: string;
+  timestamp: string;
   is_read?: boolean;
+  direction: "incoming" | "outgoing";
+  sender_id?: string;
+  receiver_id?: string;
+  is_auto_reply: boolean;
 }
 
 /* ================================================================
@@ -123,8 +126,8 @@ function shouldShowTimestamp(
   index: number,
 ): boolean {
   if (index === 0) return true;
-  const current = new Date(messages[index].created_at);
-  const prev = new Date(messages[index - 1].created_at);
+  const current = new Date(messages[index].timestamp);
+  const prev = new Date(messages[index - 1].timestamp);
   const diffMin = (current.getTime() - prev.getTime()) / 60000;
   return diffMin > 5;
 }
@@ -212,7 +215,7 @@ function ConversationItem({
         >
           {initial}
         </div>
-        {conv.auto_reply_enabled && (
+        {conv.latest_is_auto_reply && (
           <span className="absolute -right-0.5 -bottom-0.5 flex h-4 w-4 items-center justify-center rounded-full bg-white dark:bg-slate-800">
             <Bot className="h-3 w-3 text-[var(--color-accent)]" />
           </span>
@@ -226,12 +229,12 @@ function ConversationItem({
             {conv.peer_name}
           </span>
           <span className="text-[11px] text-[var(--color-text-muted)] shrink-0 ml-2">
-            {formatMessageTime(conv.last_message_time)}
+            {formatMessageTime(conv.latest_timestamp)}
           </span>
         </div>
         <div className="flex items-center justify-between mt-0.5">
           <span className="text-xs text-[var(--color-text-secondary)] truncate">
-            {conv.last_message || "暂无不消息"}
+            {conv.latest_content || "暂无不消息"}
           </span>
           {conv.unread_count > 0 && (
             <span className="ml-2 inline-flex h-5 min-w-[1.25rem] items-center justify-center rounded-full bg-[var(--color-accent)] px-1.5 text-[10px] font-semibold text-white">
@@ -253,11 +256,11 @@ function MessageBubble({
   prevSenderType,
 }: {
   message: Message;
-  prevSenderType: Message["sender_type"] | null;
+  prevSenderType: string | null;
 }) {
-  const isSelf = message.sender_type === "self";
-  const isAutoReply = message.sender_type === "auto_reply";
-  const isConsecutive = prevSenderType === message.sender_type;
+  const isSelf = message.direction === "outgoing";
+  const isAutoReply = message.is_auto_reply;
+  const isConsecutive = prevSenderType === message.direction;
 
   return (
     <div
@@ -510,7 +513,7 @@ function ChatView({
             </div>
           ) : (
             messages.map((msg, idx) => {
-              const prev = idx > 0 ? messages[idx - 1].sender_type : null;
+              const prev = idx > 0 ? messages[idx - 1].direction : null;
               const showTimestamp = shouldShowTimestamp(messages, idx);
 
               return (
@@ -518,7 +521,7 @@ function ChatView({
                   {showTimestamp && (
                     <div className="flex justify-center my-3">
                       <span className="text-[11px] text-[var(--color-text-muted)] bg-[var(--color-bg-primary)] px-2 py-0.5 rounded">
-                        {formatChatTime(msg.created_at)}
+                        {formatChatTime(msg.timestamp)}
                       </span>
                     </div>
                   )}
@@ -632,7 +635,7 @@ export default function MessagesPage() {
     return conversations.filter(
       (c) =>
         c.peer_name.toLowerCase().includes(q) ||
-        c.last_message.toLowerCase().includes(q),
+        c.latest_content.toLowerCase().includes(q),
     );
   }, [conversations, searchQuery]);
 
@@ -643,7 +646,7 @@ export default function MessagesPage() {
       setActivePlatform(conv.platform);
       setActivePeerId(conv.peer_id);
       setActivePeerName(conv.peer_name);
-      setActiveAutoReply(conv.auto_reply_enabled);
+      setActiveAutoReply(conv.latest_is_auto_reply);
       setMobileShowChat(true);
     },
     [],
@@ -733,7 +736,7 @@ export default function MessagesPage() {
             !isError &&
             filteredConversations.map((conv) => (
               <ConversationItem
-                key={conv.id}
+                key={`${conv.platform}-${conv.peer_id}`}
                 conv={conv}
                 isActive={
                   activePlatform === conv.platform &&

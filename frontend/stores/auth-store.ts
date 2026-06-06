@@ -4,7 +4,7 @@ import { api, type ApiResponse } from "@/lib/api-client";
 // ── Types ────────────────────────────────────────────────────────────────────
 
 export interface User {
-  id: number;
+  id: string;
   email: string;
   full_name: string;
   avatar?: string;

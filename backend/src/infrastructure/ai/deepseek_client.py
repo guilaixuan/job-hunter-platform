@@ -106,9 +106,16 @@ class DeepSeekClient:
             API 响应体字典，格式与 OpenAI Chat Completions 一致。
 
         Raises:
-            DeepSeekAPIError: API 返回非 2xx 状态码时抛出。
+            DeepSeekAPIError: API 返回非 2xx 状态码时抛出，或 API Key 未配置。
             httpx.RequestError: 网络层错误（已重试后仍失败）。
         """
+        # ── API Key 校验 ──
+        if not settings.deepseek_api_key or settings.deepseek_api_key.startswith("sk-your-key"):
+            raise DeepSeekAPIError(
+                401,
+                "DeepSeek API Key 未配置。请在 backend/.env 中设置 DEEPSEEK_API_KEY=你的真实Key",
+            )
+
         payload: dict[str, Any] = {
             "model": model,
             "messages": messages,
@@ -198,6 +205,13 @@ class DeepSeekClient:
             DeepSeekAPIError: API 返回非 2xx 状态码时抛出。
             httpx.RequestError: 网络层错误（已重试后仍失败）。
         """
+        # ── API Key 校验 ──
+        if not settings.deepseek_api_key or settings.deepseek_api_key.startswith("sk-your-key"):
+            raise DeepSeekAPIError(
+                401,
+                "DeepSeek API Key 未配置。请在 backend/.env 中设置 DEEPSEEK_API_KEY=你的真实Key",
+            )
+
         payload: dict[str, Any] = {
             "model": model,
             "messages": messages,

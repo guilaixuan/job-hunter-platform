@@ -1,3 +1,9 @@
+/*
+ * DEPRECATED: This module is currently unused.
+ * Kept for reference / future use.
+ * Last reviewed: 2026-06-06
+ */
+
 /**
  * 招聘平台检测与选择器配置模块
  *

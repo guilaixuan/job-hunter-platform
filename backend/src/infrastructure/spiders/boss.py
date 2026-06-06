@@ -123,10 +123,11 @@ class BossSpider(BaseSpider):
     # ------------------------------------------------------------------
 
     async def login(self) -> bool:
-        """通过二维码扫码登录 Boss 直聘。
+        """登录 Boss 直聘——优先恢复Cookie，失败则二维码扫码。
 
-        导航至登录页，等待用户使用微信/App 扫描二维码完成登录。
-        监听 Cookie 变化和 URL 跳转以检测登录完成状态。
+        1. 尝试加载本地保存的 Cookie 并验证是否还有效
+        2. Cookie 有效则直接返回，无需重复扫码
+        3. Cookie 无效则进入二维码扫码流程
         最长等待 120 秒，超时则返回 False。
 
         Returns:
@@ -137,7 +138,38 @@ class BossSpider(BaseSpider):
         try:
             page: Page = await self._new_page()
 
-            # 记录当前 Cookie 以便比对
+            # ── 第一步：尝试恢复已保存的 Cookie ──
+            cookies_loaded = await self._load_cookies(page)
+            if cookies_loaded:
+                logger.info("已加载本地 Cookie，尝试验证有效性...")
+                try:
+                    await page.goto(
+                        "https://www.zhipin.com/web/geek/chat",
+                        wait_until="domcontentloaded",
+                        timeout=20_000,
+                    )
+                    await self._random_delay(1.0, 2.0)
+
+                    # 检查是否跳转到登录页
+                    current_url = page.url
+                    if "/web/user" not in current_url and "login" not in current_url.lower():
+                        cookies_now = await page.context.cookies()
+                        cookie_names = {c["name"] for c in cookies_now}
+                        auth_cookies = cookie_names & {
+                            "wtsid", "wt2", "zp_token", "boss_token",
+                            "__zp_stoken__", "__zp_sseed__",
+                        }
+                        if auth_cookies:
+                            logger.info("Cookie 有效，已恢复登录状态", auth_cookies=sorted(auth_cookies))
+                            return True
+                        else:
+                            logger.info("Cookie 过期（无登录态标识），需要重新扫码")
+                    else:
+                        logger.info("Cookie 已过期（跳转到登录页），需要重新扫码")
+                except Exception as exc:
+                    logger.warning("Cookie 验证请求失败，进入扫码流程", error=str(exc))
+
+            # ── 第二步：二维码扫码登录 ──
             cookies_before: list[dict[str, Any]] = await page.context.cookies()
 
             logger.info("正在导航至登录页...")
@@ -301,14 +333,19 @@ class BossSpider(BaseSpider):
                     return []
                 logger.warning("职位列表未能在预期时间内加载", keywords=keywords)
 
-            # ---- 滚动加载更多（3~5 次） ----
-            for scroll_index in range(5):
+            # ---- 滚动加载更多（最多20次，自适应停止） ----
+            MAX_SCROLLS = 20
+            prev_card_count = 0
+            no_new_cards_count = 0
+            for scroll_index in range(MAX_SCROLLS):
                 logger.debug(
                     "滚动加载更多职位",
                     scroll=scroll_index + 1,
-                    total_scrolls=5,
+                    total_scrolls=MAX_SCROLLS,
                 )
-                await page.evaluate("window.scrollBy(0, window.innerHeight * 0.8)")
+                # 随机化滚动距离，更贴近真人行为
+                random_ratio = 0.5 + __import__("random").random() * 0.45
+                await page.evaluate(f"window.scrollBy(0, window.innerHeight * {random_ratio:.2f})")
                 await self._random_delay(1.0, 2.5)
 
                 # 滚动 3 次后检查验证码
@@ -326,6 +363,17 @@ class BossSpider(BaseSpider):
                         await self._random_delay(1.5, 3.0)
                     except Exception:
                         pass
+
+                # 检测是否还有新卡片加载（自适应停止）
+                current_cards = await page.query_selector_all(SELECTORS["job_card"])
+                if len(current_cards) == prev_card_count:
+                    no_new_cards_count += 1
+                    if no_new_cards_count >= 3:
+                        logger.info("连续3次无新卡片，停止滚动", card_count=len(current_cards))
+                        break
+                else:
+                    no_new_cards_count = 0
+                    prev_card_count = len(current_cards)
 
             # ---- 提取职位卡片 ----
             job_cards = await page.query_selector_all(SELECTORS["job_card"])

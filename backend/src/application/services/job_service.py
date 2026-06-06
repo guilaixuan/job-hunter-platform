@@ -191,6 +191,7 @@ class JobService:
         self,
         keywords: str | None = None,
         platform: str | None = None,
+        platforms: list[str] | None = None,
         city: str | None = None,
         salary_min: int | None = None,
         salary_max: int | None = None,
@@ -211,7 +212,8 @@ class JobService:
 
         Args:
             keywords: 搜索关键词，对标题、公司名、描述做模糊匹配。
-            platform: 招聘平台来源（boss/zhilian/qiancheng 等）。
+            platform: 招聘平台来源（boss/zhilian/qiancheng 等），单平台。
+            platforms: 多平台筛选列表，优先级高于 platform。
             city: 城市名称（精确匹配）。
             salary_min: 最低薪资下限（>=）。
             salary_max: 最高薪资上限（<=）。
@@ -236,7 +238,9 @@ class JobService:
         # ---- 基础条件 ----
         conditions: list = [Job.is_active == is_active]
 
-        if platform is not None:
+        if platforms is not None and len(platforms) > 0:
+            conditions.append(Job.platform.in_(platforms))
+        elif platform is not None:
             conditions.append(Job.platform == platform)
         if city is not None:
             conditions.append(Job.city == city)

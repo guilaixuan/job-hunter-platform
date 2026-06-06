@@ -934,8 +934,16 @@ export default function InterviewsPage() {
       // Prompt for new date/time
       const newTime = window.prompt("请输入新的面试时间 (YYYY-MM-DDTHH:mm):");
       if (!newTime) return;
-      setMutatingId(id);
-      rescheduleMutation.mutate({ id, newTime: new Date(newTime).toISOString() });
+      try {
+        const isoTime = new Date(newTime).toISOString();
+        if (isNaN(new Date(newTime).getTime())) {
+          throw new Error("Invalid date");
+        }
+        setMutatingId(id);
+        rescheduleMutation.mutate({ id, newTime: isoTime });
+      } catch {
+        alert("无效的日期格式，请输入正确的日期时间 (如 2026-06-15T14:00)");
+      }
     },
     [rescheduleMutation],
   );

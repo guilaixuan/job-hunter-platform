@@ -44,7 +44,10 @@ class ResumeService:
             db: SQLAlchemy 异步会话，通常来自 FastAPI 依赖注入。
         """
         self.db = db
-        self.cost_controller = AICostController()
+        # 使用全局单例，避免缓存碎片化
+        from src.infrastructure.ai.cost_control import ai_cost_controller
+
+        self.cost_controller = ai_cost_controller
 
     # ------------------------------------------------------------------
     # 查询操作

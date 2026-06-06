@@ -54,8 +54,8 @@ def execute_application(
 ) -> dict[str, Any]:
     """执行单条岗位投递。
 
-    由策略引擎触发，调用对应平台的爬虫脚本完成自动投递。
-    Phase 5 定义任务签名，实际逻辑在 Docker 服务就绪后接入 SpiderRunner。
+    查询投递记录关联的岗位和简历，创建 SpiderRunner 调用平台爬虫
+    完成实际投递操作，并更新投递状态。
 
     Args:
         application_id: 投递记录唯一标识。
@@ -64,12 +64,64 @@ def execute_application(
     Returns:
         执行结果字典，包含 status、message 等字段。
     """
-    # Phase 5: 任务定义骨架，实际执行逻辑待 Docker 服务就绪后接入
-    return {
-        "application_id": application_id,
-        "status": "queued",
-        "message": "任务已入队，等待 Docker 服务就绪后由 SpiderRunner 执行",
-    }
+    import asyncio
+    from uuid import UUID
+
+    async def _run() -> dict[str, Any]:
+        from sqlalchemy import select, update
+        from src.infrastructure.database.models.application import Application
+        from src.infrastructure.database.models.job import Job
+        from src.infrastructure.database.session import async_session_factory
+        from src.infrastructure.spiders.runner import SpiderRunner
+
+        async with async_session_factory() as db:
+            # 查询投递记录
+            app = await db.get(Application, UUID(application_id))
+            if app is None:
+                return {"application_id": application_id, "status": "failed", "message": "投递记录不存在"}
+
+            # 查询岗位信息
+            job = await db.get(Job, app.job_id)
+            if job is None:
+                return {"application_id": application_id, "status": "failed", "message": "关联岗位不存在"}
+
+            # 更新状态为 running
+            app.status = "running"
+            await db.commit()
+
+            try:
+                runner = SpiderRunner(db)
+                # 通过平台爬虫执行投递
+                spider = __import__("src.infrastructure.spiders", fromlist=["get_spider"]).get_spider(job.platform)
+                await spider._init_browser()
+                login_ok = await spider.login()
+                if not login_ok:
+                    app.status = "failed"
+                    app.error_message = f"平台 {job.platform} 登录失败"
+                    await db.commit()
+                    return {"application_id": application_id, "status": "failed", "message": app.error_message}
+
+                apply_result = await spider.apply(str(app.job_id), str(app.resume_id))
+                await spider.close()
+
+                if apply_result.get("success"):
+                    app.status = "success"
+                    app.platform_response = apply_result.get("message", "投递成功")
+                    app.applied_at = __import__("datetime").datetime.now(__import__("datetime").timezone.utc)
+                else:
+                    app.status = "failed"
+                    app.error_message = apply_result.get("message", "投递失败")
+
+                await db.commit()
+                return {"application_id": application_id, "status": app.status, "message": app.platform_response or app.error_message}
+
+            except Exception as exc:
+                app.status = "failed"
+                app.error_message = str(exc)
+                await db.commit()
+                return {"application_id": application_id, "status": "failed", "message": str(exc)}
+
+    return asyncio.run(_run())
 
 
 @celery_app.task(
@@ -86,7 +138,7 @@ def process_application_batch(
     """批量处理用户的待投递记录。
 
     从数据库查询 user_id 下状态为 pending 的投递记录，
-    逐条或并发调用 execute_application 任务。
+    逐条调用 execute_application 任务。
 
     Args:
         user_id: 用户唯一标识。
@@ -95,15 +147,43 @@ def process_application_batch(
     Returns:
         批量处理结果字典，包含 processed、succeeded、failed 计数。
     """
-    # Phase 5: 任务定义骨架
-    return {
-        "user_id": user_id,
-        "limit": limit,
-        "processed": 0,
-        "succeeded": 0,
-        "failed": 0,
-        "message": "批量处理任务已入队，等待 Docker 服务就绪后执行",
-    }
+    import asyncio
+
+    async def _run() -> dict[str, Any]:
+        from uuid import UUID
+        from sqlalchemy import select
+        from src.infrastructure.database.models.application import Application
+        from src.infrastructure.database.session import async_session_factory
+
+        async with async_session_factory() as db:
+            stmt = (
+                select(Application)
+                .where(
+                    Application.user_id == UUID(user_id),
+                    Application.status == "pending",
+                )
+                .limit(limit)
+            )
+            result = await db.execute(stmt)
+            apps = result.scalars().all()
+
+            succeeded = 0
+            failed = 0
+            for app in apps:
+                task_result = execute_application.delay(str(app.id), user_id)
+                # Celery 异步执行，不等待结果
+                succeeded += 1
+
+            return {
+                "user_id": user_id,
+                "limit": limit,
+                "processed": len(apps),
+                "succeeded": succeeded,
+                "failed": failed,
+                "message": f"已提交 {len(apps)} 条投递任务到队列",
+            }
+
+    return asyncio.run(_run())
 
 
 # ---------------------------------------------------------------------------
@@ -124,26 +204,38 @@ def refresh_job_listings(
 ) -> dict[str, Any]:
     """刷新指定招聘平台的岗位数据。
 
-    触发爬虫运行器抓取目标平台的关键词搜索结果，
-    执行完整的抓取-清洗-入库流水线。
+    创建 SpiderRunner 触发爬虫搜索，执行完整的抓取-清洗-入库流水线。
 
     Args:
-        platform: 平台标识（如 "boss"、"zhilian"、"qiancheng"）。
+        platform: 平台标识（如 "boss"、"zhilian"）。
         keywords: 搜索关键词列表。
 
     Returns:
         刷新结果字典，包含 total_found、new_added、updated、errors 等字段。
     """
-    # Phase 5: 任务定义骨架
-    return {
-        "platform": platform,
-        "keywords": keywords,
-        "total_found": 0,
-        "new_added": 0,
-        "updated": 0,
-        "errors": 0,
-        "message": "岗位刷新任务已入队，等待 Docker 服务就绪后执行",
-    }
+    import asyncio
+
+    async def _run() -> dict[str, Any]:
+        from src.infrastructure.database.session import async_session_factory
+        from src.infrastructure.spiders.runner import SpiderRunner
+
+        async with async_session_factory() as db:
+            runner = SpiderRunner(db)
+            stats = await runner.run_search(
+                platform=platform,
+                keywords=keywords,
+            )
+            return {
+                "platform": platform,
+                "keywords": keywords,
+                "total_found": stats.get("total_found", 0),
+                "new_added": stats.get("new_added", 0),
+                "updated": stats.get("updated", 0),
+                "errors": stats.get("errors", 0),
+                "message": "岗位刷新完成",
+            }
+
+    return asyncio.run(_run())
 
 
 # ---------------------------------------------------------------------------

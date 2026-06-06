@@ -62,13 +62,21 @@ docker ps --filter "name=job-hunter"
 
 ### 1.4 后端开发环境
 
+> ⚠️ **Windows 注意**：如果系统同时装了 Anaconda 导致 `python` 指向 3.9，`uv` 会读取项目根目录的 `.python-version` 文件（内容：`3.12`）自动查找 Python 3.12。若 `uv` 找不到，可用完整路径：
+> ```bash
+> uv venv --python "C:\Users\Yxh\AppData\Local\Programs\Python\Python312\python.exe"
+> ```
+
 ```bash
 cd backend
 
-# 1. 创建 Python 虚拟环境 (推荐 uv)
+# 1. 创建 Python 虚拟环境 (推荐 uv，自动读取 .python-version)
 uv venv
 source .venv/Scripts/activate   # Windows Git Bash
 # source .venv/bin/activate     # macOS / Linux
+
+# 1-alt. 备选：用 pip + venv（指定 Python 3.12 路径）
+# /c/Users/Yxh/AppData/Local/Programs/Python/Python312/python.exe -m venv .venv
 
 # 2. 安装依赖
 uv pip install -r requirements.txt

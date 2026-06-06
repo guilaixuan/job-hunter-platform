@@ -1,0 +1,26 @@
+- generic [active] [ref=e1]:
+  - banner [ref=e2]:
+    - navigation [ref=e3]:
+      - link "Logo Job Hunter" [ref=e4] [cursor=pointer]:
+        - /url: /
+        - img "Logo" [ref=e5]: 🎯
+        - generic [ref=e6]: Job Hunter
+      - generic [ref=e7]:
+        - generic [ref=e8]: 应届生求职助手
+        - link "📊 仪表盘" [ref=e9] [cursor=pointer]:
+          - /url: /dashboard
+        - link "📄 简历" [ref=e10] [cursor=pointer]:
+          - /url: /resumes
+        - link "🔍 岗位" [ref=e11] [cursor=pointer]:
+          - /url: /jobs
+        - link "💬 消息" [ref=e12] [cursor=pointer]:
+          - /url: /messages
+        - link "📅 面试" [ref=e13] [cursor=pointer]:
+          - /url: /interviews
+        - link "📊 投递" [ref=e14] [cursor=pointer]:
+          - /url: /applications
+        - link "⚙️ 设置" [ref=e15] [cursor=pointer]:
+          - /url: /settings
+  - main [ref=e16]
+  - contentinfo [ref=e17]:
+    - generic [ref=e18]: © 2026 Job Hunter · 应届生求职助手

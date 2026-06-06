@@ -119,7 +119,7 @@ async def list_interviews(
     Returns:
         {code: 200, data: [{…}, …], message: "操作成功"}
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_interview_service(db)
 
     try:
@@ -156,7 +156,7 @@ async def upcoming_interviews(
     Returns:
         {code: 200, data: [{…}, …], message: "操作成功"}
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_interview_service(db)
 
     interviews = await svc.get_upcoming(user_id=user_id, days=days)
@@ -186,7 +186,7 @@ async def calendar_view(
     Returns:
         {code: 200, data: {year, month, days: [{date, interviews: […]}, …]}}
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_interview_service(db)
 
     try:
@@ -213,7 +213,7 @@ async def interview_stats(
     Returns:
         {code: 200, data: {total, by_status, upcoming_count, completed_count}}
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_interview_service(db)
 
     stats = await svc.get_stats(user_id=user_id)
@@ -246,7 +246,7 @@ async def create_interview(
     Returns:
         {code: 200, data: {…}, message: "操作成功"}
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_interview_service(db)
 
     data = body.model_dump(exclude_none=True)
@@ -285,7 +285,7 @@ async def get_interview(
     Raises:
         HTTPException 404: 面试记录不存在或不属于当前用户。
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_interview_service(db)
 
     interview = await svc.get_interview(interview_id=interview_id, user_id=user_id)
@@ -322,7 +322,7 @@ async def update_interview(
         HTTPException 400: 没有提供任何更新字段。
         HTTPException 404: 面试记录不存在或不属于当前用户。
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_interview_service(db)
 
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
@@ -367,7 +367,7 @@ async def delete_interview(
     Raises:
         HTTPException 404: 面试记录不存在或不属于当前用户。
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_interview_service(db)
 
     try:
@@ -406,7 +406,7 @@ async def extract_interview_from_message(
         HTTPException 404: 消息不存在或不属于当前用户。
         HTTPException 500: AI 提取失败。
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_interview_service(db)
 
     extracted = await svc.extract_from_message(

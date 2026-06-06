@@ -1,4 +1,4 @@
-"""Resume management router — CRUD + AI optimization with SSE streaming."""
+"""Resume management router — CRUD + AI optimization with SSE streaming + PDF import."""
 
 from __future__ import annotations
 
@@ -6,7 +6,7 @@ import json
 import uuid
 from typing import Any, AsyncGenerator, Optional
 
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, File, HTTPException, UploadFile
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -96,7 +96,7 @@ async def list_resumes(
     db: AsyncSession = Depends(get_db),
 ):
     """List all resumes belonging to the current user."""
-    user_id: uuid.UUID = current_user["user_id"]
+    user_id = uuid.UUID(current_user["user_id"])
     svc = get_resume_service(db)
     resumes = await svc.list_resumes(user_id)
     return _ok(resumes)
@@ -109,7 +109,7 @@ async def get_resume(
     db: AsyncSession = Depends(get_db),
 ):
     """Get a single resume.  Returns 404 if not found or not owned."""
-    user_id: uuid.UUID = current_user["user_id"]
+    user_id = uuid.UUID(current_user["user_id"])
     svc = get_resume_service(db)
     resume = await svc.get_resume(resume_id, user_id)
     if resume is None:
@@ -124,7 +124,7 @@ async def create_resume(
     db: AsyncSession = Depends(get_db),
 ):
     """Create a new resume for the current user."""
-    user_id: uuid.UUID = current_user["user_id"]
+    user_id = uuid.UUID(current_user["user_id"])
     svc = get_resume_service(db)
     resume = await svc.create_resume(user_id, body.model_dump())
     return _ok(resume, message="Resume created")
@@ -138,7 +138,7 @@ async def update_resume(
     db: AsyncSession = Depends(get_db),
 ):
     """Partial update — only provided (non-None) fields are applied."""
-    user_id: uuid.UUID = current_user["user_id"]
+    user_id = uuid.UUID(current_user["user_id"])
     svc = get_resume_service(db)
 
     # Collect only non-None fields from the request body
@@ -160,7 +160,7 @@ async def delete_resume(
     db: AsyncSession = Depends(get_db),
 ):
     """Delete a resume.  Returns success message."""
-    user_id: uuid.UUID = current_user["user_id"]
+    user_id = uuid.UUID(current_user["user_id"])
     svc = get_resume_service(db)
     try:
         await svc.delete_resume(resume_id, user_id)
@@ -177,7 +177,7 @@ async def optimize_resume(
     db: AsyncSession = Depends(get_db),
 ):
     """Stream AI-optimized resume content via Server-Sent Events."""
-    user_id: uuid.UUID = current_user["user_id"]
+    user_id = uuid.UUID(current_user["user_id"])
     svc = get_resume_service(db)
 
     # Verify resume exists and belongs to user
@@ -224,10 +224,70 @@ async def save_optimized(
     db: AsyncSession = Depends(get_db),
 ):
     """Persist an AI-optimized markdown version of the resume."""
-    user_id: uuid.UUID = current_user["user_id"]
+    user_id = uuid.UUID(current_user["user_id"])
     svc = get_resume_service(db)
     try:
         await svc.save_optimized(resume_id, user_id, body.markdown)
     except ValueError as exc:
         raise HTTPException(status_code=404, detail=str(exc)) from exc
     return _ok(None, message="Optimized resume saved")
+
+
+# ---------------------------------------------------------------------------
+# PDF Upload & Parse
+# ---------------------------------------------------------------------------
+
+MAX_PDF_SIZE = 10 * 1024 * 1024  # 10 MB
+
+
+@router.post("/upload")
+async def upload_resume_pdf(
+    file: UploadFile = File(...),
+    current_user: dict[str, Any] = Depends(get_current_user),
+):
+    """Upload a PDF resume and parse it into structured fields via AI.
+
+    Returns parsed fields (name, phone, email, education, internships,
+    projects, skills, awards) for user review before saving.
+
+    Limits:
+        - File type: PDF only
+        - File size: 10 MB max
+    """
+    # Validate file type
+    if not file.filename or not file.filename.lower().endswith(".pdf"):
+        raise HTTPException(
+            status_code=400,
+            detail="Only PDF files are supported. Please upload a .pdf file.",
+        )
+    if file.content_type and file.content_type != "application/pdf":
+        raise HTTPException(
+            status_code=400,
+            detail=f"Invalid content type '{file.content_type}'. Expected 'application/pdf'.",
+        )
+
+    # Read file bytes with size check
+    file_bytes = await file.read()
+    if len(file_bytes) > MAX_PDF_SIZE:
+        raise HTTPException(
+            status_code=413,
+            detail=f"File too large ({len(file_bytes) / 1024 / 1024:.1f} MB). Max size is 10 MB.",
+        )
+    if len(file_bytes) < 100:
+        raise HTTPException(status_code=400, detail="PDF file appears to be empty or corrupted.")
+
+    # Parse the PDF
+    try:
+        from src.application.services.resume_parser import parse_pdf_resume
+
+        result = await parse_pdf_resume(file_bytes)
+        return _ok(result, message="PDF parsed successfully")
+    except ValueError as e:
+        raise HTTPException(status_code=400, detail=str(e)) from e
+    except RuntimeError as e:
+        raise HTTPException(status_code=500, detail=str(e)) from e
+    except Exception as e:
+        raise HTTPException(
+            status_code=500,
+            detail=f"An unexpected error occurred during PDF parsing: {str(e)}",
+        ) from e

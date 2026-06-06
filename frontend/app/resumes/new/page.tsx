@@ -1,10 +1,10 @@
 "use client";
 
-import { useState, type FormEvent } from "react";
+import { useState, useRef, type FormEvent, type DragEvent } from "react";
 import { useRouter } from "next/navigation";
 import Link from "next/link";
-import { ArrowLeft, Plus, Trash2, X } from "lucide-react";
-import { api } from "@/lib/api-client";
+import { ArrowLeft, Plus, Trash2, X, Upload, FileText, Loader2, CheckCircle2 } from "lucide-react";
+import { api, apiClient } from "@/lib/api-client";
 import { cn } from "@/lib/utils";
 import { Card, CardHeader, CardTitle, CardContent } from "@/components/ui/card";
 import { Button } from "@/components/ui/button";
@@ -183,6 +183,124 @@ export default function CreateResumePage() {
     setAwards((prev) => prev.filter((a) => a.id !== id));
   }
 
+  // --- PDF Upload ---
+
+  const [pdfUploading, setPdfUploading] = useState(false);
+  const [pdfUploaded, setPdfUploaded] = useState(false);
+  const [pdfError, setPdfError] = useState("");
+  const [dragOver, setDragOver] = useState(false);
+  const fileInputRef = useRef<HTMLInputElement>(null);
+
+  function handleDragOver(e: DragEvent) {
+    e.preventDefault();
+    setDragOver(true);
+  }
+
+  function handleDragLeave() {
+    setDragOver(false);
+  }
+
+  function handleDrop(e: DragEvent) {
+    e.preventDefault();
+    setDragOver(false);
+    const file = e.dataTransfer.files?.[0];
+    if (file) uploadPdf(file);
+  }
+
+  async function uploadPdf(file: File) {
+    if (!file.name.toLowerCase().endsWith(".pdf")) {
+      setPdfError("Only PDF files are supported");
+      return;
+    }
+    if (file.size > 10 * 1024 * 1024) {
+      setPdfError("File size exceeds 10 MB limit");
+      return;
+    }
+
+    setPdfUploading(true);
+    setPdfError("");
+    setPdfUploaded(false);
+
+    try {
+      const formData = new FormData();
+      formData.append("file", file);
+
+      const res = await apiClient.post("/resumes/upload", formData, {
+        headers: { "Content-Type": "multipart/form-data" },
+      });
+
+      const parsed = res.data?.data?.parsed;
+      if (!parsed) throw new Error("No parsed data returned");
+
+      // Auto-populate form fields
+      if (parsed.name) setName(parsed.name);
+      if (parsed.phone) setPhone(parsed.phone);
+      if (parsed.email) setEmail(parsed.email);
+
+      if (parsed.education?.length) {
+        setEducations(
+          parsed.education.map((edu: Record<string, string>) => ({
+            id: nextId(),
+            school: edu.school || "",
+            degree: edu.degree || "",
+            major: edu.major || "",
+            startDate: edu.start_date || "",
+            endDate: edu.end_date || "",
+            gpa: edu.gpa || "",
+          }))
+        );
+      }
+
+      if (parsed.internships?.length) {
+        setInternships(
+          parsed.internships.map((i: Record<string, string>) => ({
+            id: nextId(),
+            company: i.company || "",
+            position: i.position || "",
+            startDate: i.start_date || "",
+            endDate: i.end_date || "",
+            description: i.description || "",
+          }))
+        );
+      }
+
+      if (parsed.projects?.length) {
+        setProjects(
+          parsed.projects.map((p: Record<string, unknown>) => ({
+            id: nextId(),
+            name: (p.name as string) || "",
+            role: (p.role as string) || "",
+            description: (p.description as string) || "",
+            technologies: Array.isArray(p.tech_stack) ? p.tech_stack.join(", ") : "",
+          }))
+        );
+      }
+
+      if (parsed.skills?.length) setSkills(parsed.skills);
+
+      if (parsed.awards?.length) {
+        setAwards(
+          parsed.awards.map((a: Record<string, string>) => ({
+            id: nextId(),
+            name: a.name || "",
+            date: a.date || "",
+            description: a.description || "",
+          }))
+        );
+      }
+
+      setPdfUploaded(true);
+    } catch (err: unknown) {
+      const msg =
+        err && typeof err === "object" && "message" in err
+          ? (err as { message: string }).message
+          : "PDF parsing failed, please fill in manually";
+      setPdfError(msg);
+    } finally {
+      setPdfUploading(false);
+    }
+  }
+
   // --- Validation ---
 
   function validate(): boolean {
@@ -268,6 +386,86 @@ export default function CreateResumePage() {
       )}
 
       <div className="space-y-6">
+        {/* PDF Upload Card */}
+        <Card className={cn(
+          "border-2 transition-colors",
+          dragOver ? "border-blue-400 bg-blue-50 dark:bg-blue-950" : "border-dashed border-[var(--color-border)]",
+          pdfUploaded && "border-green-400"
+        )}>
+          <CardContent className="p-6">
+            <div
+              className="flex flex-col items-center gap-3 text-center"
+              onDragOver={handleDragOver}
+              onDragLeave={handleDragLeave}
+              onDrop={handleDrop}
+            >
+              {pdfUploading ? (
+                <>
+                  <Loader2 className="h-10 w-10 text-blue-500 animate-spin" />
+                  <div>
+                    <p className="font-medium text-[var(--color-text-primary)]">{"Parsing PDF..."}</p>
+                    <p className="text-sm text-[var(--color-text-secondary)]">{"Extracting text and analyzing with AI..."}</p>
+                  </div>
+                </>
+              ) : pdfUploaded ? (
+                <>
+                  <CheckCircle2 className="h-10 w-10 text-green-500" />
+                  <div>
+                    <p className="font-medium text-green-600 dark:text-green-400">{"PDF Parsed!"}</p>
+                    <p className="text-sm text-[var(--color-text-secondary)]">
+                      {"Fields have been auto-filled below. Please review and adjust before saving."}
+                    </p>
+                  </div>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => {
+                      setPdfUploaded(false);
+                      setPdfError("");
+                      if (fileInputRef.current) fileInputRef.current.value = "";
+                    }}
+                  >
+                    {"Upload Another PDF"}
+                  </Button>
+                </>
+              ) : (
+                <>
+                  <Upload className="h-10 w-10 text-[var(--color-text-secondary)]" />
+                  <div>
+                    <p className="font-medium text-[var(--color-text-primary)]">
+                      {"Quick Import: Upload PDF Resume"}
+                    </p>
+                    <p className="text-sm text-[var(--color-text-secondary)]">
+                      {"Drag & drop your PDF resume, or click to select. AI will auto-fill all fields."}
+                    </p>
+                  </div>
+                  <input
+                    ref={fileInputRef}
+                    type="file"
+                    accept=".pdf"
+                    title="Upload PDF Resume"
+                    className="hidden"
+                    onChange={(e) => {
+                      const file = e.target.files?.[0];
+                      if (file) uploadPdf(file);
+                    }}
+                  />
+                  <Button
+                    variant="outline"
+                    onClick={() => fileInputRef.current?.click()}
+                  >
+                    <FileText className="h-4 w-4 mr-2" />
+                    {"Select PDF File"}
+                  </Button>
+                </>
+              )}
+              {pdfError && (
+                <p className="text-sm text-red-500 mt-1">{pdfError}</p>
+              )}
+            </div>
+          </CardContent>
+        </Card>
+
         {/* Section A: Basic Info */}
         <Card>
           <CardHeader>

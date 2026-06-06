@@ -178,7 +178,7 @@ async def run_match_analysis(
     Returns:
         {code: 200, data: ReportOut}
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_analysis_service(db)
 
     try:
@@ -235,7 +235,7 @@ async def run_match_analysis_stream(
     Returns:
         StreamingResponse (text/event-stream)
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
 
     async def event_stream() -> AsyncGenerator[str, None]:
         try:
@@ -318,7 +318,7 @@ async def list_reports(
     Returns:
         {code: 200, data: {items: [...], total: int, page: int, page_size: int}}
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_analysis_service(db)
 
     reports, total = await svc.list_reports(
@@ -367,7 +367,7 @@ async def get_report(
     Raises:
         HTTPException 404: 报告不存在或不属于当前用户。
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_analysis_service(db)
 
     report = await svc.get_report(report_id=report_id, user_id=user_id)
@@ -401,7 +401,7 @@ async def delete_report(
     Raises:
         HTTPException 404: 报告不存在或不属于当前用户。
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_analysis_service(db)
 
     try:
@@ -430,7 +430,7 @@ async def get_trends(
     Returns:
         {code: 200, data: TrendsOut}
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_analysis_service(db)
 
     trends_data = await svc.get_trends(user_id=user_id)
@@ -468,7 +468,7 @@ async def resume_optimize(
     """
     from src.application.services.job_service import JobService, get_job_service
 
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
 
     # 校验简历存在且属于当前用户
     resume_svc = get_resume_service(db)

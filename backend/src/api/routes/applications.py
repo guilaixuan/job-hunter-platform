@@ -95,7 +95,7 @@ def _app_orm_to_dict(app: Application) -> dict[str, Any]:
 class CreateApplicationRequest(BaseModel):
     """创建单条投递记录请求体。"""
     job_id: UUID = Field(..., description="目标岗位 ID")
-    resume_id: UUID = Field(..., description="使用的简历 ID")
+    resume_id: UUID | None = Field(default=None, description="使用的简历 ID，不传则自动使用当前简历")
     mode: str = Field(default="semi_auto", description="投递模式：auto / semi_auto / manual")
 
 
@@ -135,19 +135,35 @@ async def create_application(
 
     Request Body:
         - **job_id** (必填): 目标岗位 ID。
-        - **resume_id** (必填): 使用的简历 ID。
+        - **resume_id** (可选): 使用的简历 ID，不传则自动使用当前简历。
         - **mode** (可选): 投递模式（auto / semi_auto / manual），默认 semi_auto。
 
     Returns:
         {code: 200, data: {…}, message: "投递记录创建成功"}
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_application_service(db)
+
+    # 若未指定 resume_id，自动查找当前简历
+    resume_id: UUID | None = body.resume_id
+    if resume_id is None:
+        resume_stmt = select(Resume).where(
+            Resume.user_id == user_id,
+            Resume.is_current == True,  # noqa: E712
+        ).limit(1)
+        resume_result = await db.execute(resume_stmt)
+        current_resume = resume_result.scalars().first()
+        if current_resume is None:
+            raise HTTPException(
+                status_code=400,
+                detail="没有找到当前简历，请先上传简历或指定 resume_id",
+            )
+        resume_id = current_resume.id
 
     app = await svc.create_application(
         user_id=user_id,
         job_id=body.job_id,
-        resume_id=body.resume_id,
+        resume_id=resume_id,
         mode=body.mode,
     )
 
@@ -187,7 +203,7 @@ async def batch_create_applications(
     Returns:
         {code: 200, data: {created, skipped, reasons: [{job_id, reason}, …]}}
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_application_service(db)
 
     result = await svc.batch_create(
@@ -213,27 +229,39 @@ async def batch_create_applications(
 @router.get("/", summary="查询投递列表")
 async def list_applications(
     status: str | None = Query(default=None, description="按状态筛选"),
+    job_id: UUID | None = Query(default=None, description="按岗位 ID 筛选"),
+    date_from: str | None = Query(default=None, description="起始日期（YYYY-MM-DD）"),
+    date_to: str | None = Query(default=None, description="结束日期（YYYY-MM-DD）"),
+    keyword: str | None = Query(default=None, description="按岗位名称/公司名搜索"),
     page: int = Query(default=1, ge=1, description="页码，从 1 开始"),
     page_size: int = Query(default=20, ge=1, le=100, description="每页条数，最大 100"),
     current_user: dict[str, Any] = Depends(get_current_user),
     db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
-    """分页查询当前用户的投递记录，支持按状态筛选。
+    """分页查询当前用户的投递记录，支持按状态、岗位、日期、关键字筛选。
 
     Query Parameters:
         - **status**: 投递状态筛选（pending / queued / running / success / failed / blocked / cancelled）。
+        - **job_id**: 按岗位 ID 筛选（用于检查是否已投递某岗位）。
+        - **date_from**: 投递日期起始（YYYY-MM-DD 格式）。
+        - **date_to**: 投递日期截止（YYYY-MM-DD 格式）。
+        - **keyword**: 按岗位名称或公司名模糊搜索。
         - **page**: 页码（默认 1）。
         - **page_size**: 每页条数（默认 20，最大 100）。
 
     Returns:
         {code: 200, data: {items: [{…}, …], total: int, page: int, page_size: int}}
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_application_service(db)
 
     apps, total = await svc.get_user_applications(
         user_id=user_id,
         status=status,
+        job_id=job_id,
+        date_from=date_from,
+        date_to=date_to,
+        keyword=keyword,
         page=page,
         page_size=page_size,
     )
@@ -249,6 +277,39 @@ async def list_applications(
          "created_at": a.created_at.isoformat() if a.created_at else None,
          "updated_at": a.updated_at.isoformat() if a.updated_at else None}
     ) for a in apps]
+
+    # 批量查询关联的岗位和简历信息进行数据富化
+    job_ids: set[str] = {str(a.job_id) for a in apps if a.job_id}
+    resume_ids: set[str] = {str(a.resume_id) for a in apps if a.resume_id}
+
+    job_map: dict[str, dict[str, Any]] = {}
+    if job_ids:
+        job_stmt = select(Job).where(Job.id.in_([UUID(jid) for jid in job_ids]))
+        job_result = await db.execute(job_stmt)
+        for j in job_result.scalars().all():
+            job_map[str(j.id)] = {
+                "job_title": j.title,
+                "company": j.company,
+                "platform": j.platform,
+            }
+
+    resume_map: dict[str, str] = {}
+    if resume_ids:
+        resume_stmt = select(Resume).where(Resume.id.in_([UUID(rid) for rid in resume_ids]))
+        resume_result = await db.execute(resume_stmt)
+        for r in resume_result.scalars().all():
+            resume_map[str(r.id)] = r.name
+
+    # 富化每个投递记录项
+    for item in items:
+        jid: str | None = item.get("job_id")
+        rid: str | None = item.get("resume_id")
+        if jid and jid in job_map:
+            item["job_title"] = job_map[jid]["job_title"]
+            item["company"] = job_map[jid]["company"]
+            item["platform"] = job_map[jid]["platform"]
+        if rid and rid in resume_map:
+            item["resume_name"] = resume_map[rid]
 
     logger.info("投递列表查询完成", user_id=str(user_id), total=total, page=page)
     return _ok({"items": items, "total": total, "page": page, "page_size": page_size})
@@ -271,7 +332,7 @@ async def application_stats(
         {code: 200, data: {total, by_status, by_platform, today_count,
          this_week_count, success_rate, avg_response_time, daily_trend}}
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_application_service(db)
 
     stats = await svc.get_stats(user_id=user_id)
@@ -296,7 +357,7 @@ async def get_strategy(
          time_window_end, platform_delay_min, platform_delay_max,
          enabled_platforms, mode}}
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_application_service(db)
 
     config = await svc.get_strategy_config(user_id=user_id)
@@ -326,7 +387,7 @@ async def update_strategy(
     Raises:
         HTTPException 400: 参数校验失败（如时间窗口起始大于结束）。
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_application_service(db)
 
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
@@ -373,7 +434,7 @@ async def update_application_status(
     Raises:
         HTTPException 404: 投递记录不存在或不属于当前用户。
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_application_service(db)
 
     updated = await svc.update_status(
@@ -425,7 +486,7 @@ async def get_application(
     Raises:
         HTTPException 404: 投递记录不存在或不属于当前用户。
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
 
     stmt = select(Application).where(
         Application.id == app_id,

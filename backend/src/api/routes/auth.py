@@ -7,19 +7,23 @@
 
 from __future__ import annotations
 
-import uuid
 from typing import Any
+from uuid import UUID
 
 import structlog
-from fastapi import APIRouter, Depends
+from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, EmailStr, Field
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.deps.auth import (
     create_access_token,
     get_current_user,
     get_password_hash,
+    verify_password,
 )
-from src.config import settings
+from src.infrastructure.database.models.user import User
+from src.infrastructure.database.session import get_db
 
 logger = structlog.get_logger(__name__)
 
@@ -70,68 +74,83 @@ class TokenOut(BaseModel):
 # ---------------------------------------------------------------------------
 # POST /register
 # ---------------------------------------------------------------------------
-@router.post("/register", summary="用户注册")
-async def register(body: RegisterRequest) -> dict[str, Any]:
+@router.post("/register", summary="用户注册", status_code=201)
+async def register(body: RegisterRequest, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
     """注册新用户。
 
     - **email**: 有效邮箱地址
     - **password**: 至少 6 位
     - **full_name**: 姓名
-
-    Phase 1 说明：数据库尚未接入，直接返回模拟用户（id=1）。
     """
-    # 模拟：检查邮箱是否已被注册（Phase 2 替换为数据库查询）
-    _ = get_password_hash(body.password)
+    # 检查邮箱是否已被注册
+    stmt = select(User).where(User.email == body.email)
+    result = await db.execute(stmt)
+    existing = result.scalars().first()
+    if existing is not None:
+        raise HTTPException(status_code=409, detail="该邮箱已被注册")
 
-    logger.info("user_registered", email=body.email, full_name=body.full_name)
+    # 创建用户
+    user = User(
+        email=body.email,
+        hashed_password=get_password_hash(body.password),
+        full_name=body.full_name,
+    )
+    db.add(user)
+    await db.commit()
+    await db.refresh(user)
 
-    # Phase 1: mock user 记录
-    mock_user = {"id": str(uuid.uuid4()), "email": body.email, "full_name": body.full_name}
+    logger.info("user_registered", user_id=str(user.id), email=user.email)
 
-    # 生成 JWT，注册后即可直接调用受保护接口
+    # 生成 JWT
     token = create_access_token(
-        {"user_id": mock_user["id"], "email": mock_user["email"]}
+        {"user_id": str(user.id), "email": user.email}
     )
 
-    result = TokenOut(
+    result_out = TokenOut(
         access_token=token,
         token_type="bearer",
-        user=UserOut(**mock_user),
+        user=UserOut(id=str(user.id), email=user.email, full_name=user.full_name),
     )
 
-    return _ok(result.model_dump(), message="注册成功")
+    return _ok(result_out.model_dump(), message="注册成功")
 
 
 # ---------------------------------------------------------------------------
 # POST /login
 # ---------------------------------------------------------------------------
 @router.post("/login", summary="用户登录")
-async def login(body: LoginRequest) -> dict[str, Any]:
-    """使用邮箱 + 密码登录。
+async def login(body: LoginRequest, db: AsyncSession = Depends(get_db)) -> dict[str, Any]:
+    """使用邮箱 + 密码登录。"""
+    # 查找用户
+    stmt = select(User).where(User.email == body.email)
+    result = await db.execute(stmt)
+    user = result.scalars().first()
 
-    Phase 1 说明：接受任何格式合法的邮箱地址，密码不做校验。
-    Phase 2 将接入数据库，验证密码哈希值。
-    """
-    # Phase 1: 跳过密码校验，直接返回模拟用户
-    logger.info("user_login", email=body.email)
+    if user is None:
+        raise HTTPException(status_code=401, detail="邮箱或密码错误")
 
-    mock_user: dict[str, Any] = {
-        "id": str(uuid.uuid4()),
-        "email": body.email,
-        "full_name": "测试用户",
-    }
+    # 验证密码
+    if not verify_password(body.password, user.hashed_password):
+        raise HTTPException(status_code=401, detail="邮箱或密码错误")
 
+    # 检查账号是否激活
+    if not user.is_active:
+        raise HTTPException(status_code=403, detail="账号已被禁用")
+
+    logger.info("user_login", user_id=str(user.id), email=user.email)
+
+    # 生成 JWT
     token = create_access_token(
-        {"user_id": mock_user["id"], "email": mock_user["email"]}
+        {"user_id": str(user.id), "email": user.email}
     )
 
-    result = TokenOut(
+    result_out = TokenOut(
         access_token=token,
         token_type="bearer",
-        user=UserOut(**mock_user),
+        user=UserOut(id=str(user.id), email=user.email, full_name=user.full_name),
     )
 
-    return _ok(result.model_dump(), message="登录成功")
+    return _ok(result_out.model_dump(), message="登录成功")
 
 
 # ---------------------------------------------------------------------------
@@ -140,14 +159,21 @@ async def login(body: LoginRequest) -> dict[str, Any]:
 @router.get("/me", summary="获取当前用户信息")
 async def me(
     current_user: dict[str, Any] = Depends(get_current_user),
+    db: AsyncSession = Depends(get_db),
 ) -> dict[str, Any]:
     """返回当前登录用户的个人信息。
 
     需要在请求头中携带 ``Authorization: Bearer <token>``。
     """
-    user = UserOut(
-        id=current_user["user_id"],
-        email=current_user["email"],
-        full_name=current_user.get("full_name", ""),
+    user_id = UUID(current_user["user_id"])
+    stmt = select(User).where(User.id == user_id)
+    result = await db.execute(stmt)
+    user = result.scalars().first()
+
+    if user is None:
+        raise HTTPException(status_code=404, detail="用户不存在")
+
+    return _ok(
+        UserOut(id=str(user.id), email=user.email, full_name=user.full_name).model_dump(),
+        message="获取用户信息成功",
     )
-    return _ok(user.model_dump(), message="获取用户信息成功")

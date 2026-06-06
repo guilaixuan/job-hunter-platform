@@ -1,3 +1,9 @@
+/*
+ * DEPRECATED: This module is currently unused.
+ * Kept for reference / future use.
+ * Last reviewed: 2026-06-06
+ */
+
 /**
  * 扩展内部消息通信模块
  *

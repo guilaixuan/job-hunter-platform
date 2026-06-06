@@ -58,7 +58,7 @@ interface ApplicationListResponse {
   items: Application[];
   total: number;
   page: number;
-  pageSize: number;
+  page_size: number;
 }
 
 interface DailyTrendItem {
@@ -74,11 +74,11 @@ interface PlatformBreakdown {
 
 interface ApplicationStats {
   total: number;
-  today: number;
-  success: number;
-  pass_rate: number;
+  today_count: number;
+  by_status: Record<string, number>;
+  success_rate: number;
   daily_trend: DailyTrendItem[];
-  by_platform: PlatformBreakdown[];
+  by_platform: Record<string, number>;
 }
 
 interface ApplicationFilters {
@@ -214,6 +214,7 @@ interface StatsCardsProps {
 }
 
 function StatsCards({ stats, isLoading }: StatsCardsProps) {
+  const successCount = stats?.by_status?.success ?? 0;
   const cards = [
     {
       label: "总投递数",
@@ -224,21 +225,21 @@ function StatsCards({ stats, isLoading }: StatsCardsProps) {
     },
     {
       label: "今日投递",
-      value: stats?.today ?? 0,
+      value: stats?.today_count ?? 0,
       icon: <Calendar className="h-5 w-5" />,
       color: "text-sky-600 dark:text-sky-400",
       bg: "bg-sky-50 dark:bg-sky-950/30",
     },
     {
       label: "成功数",
-      value: stats?.success ?? 0,
+      value: successCount,
       icon: <CheckCircle className="h-5 w-5" />,
       color: "text-emerald-600 dark:text-emerald-400",
       bg: "bg-emerald-50 dark:bg-emerald-950/30",
     },
     {
       label: "通过率",
-      value: stats ? formatPercent(stats.pass_rate) : "0.0%",
+      value: stats ? formatPercent(stats.success_rate) : "0.0%",
       icon: <TrendingUp className="h-5 w-5" />,
       color: "text-purple-600 dark:text-purple-400",
       bg: "bg-purple-50 dark:bg-purple-950/30",
@@ -307,22 +308,31 @@ function StatsSection({ stats, isLoading }: StatsSectionProps) {
 
   const maxTrendCount = Math.max(...stats.daily_trend.map((d) => d.count), 1);
 
+  // Convert by_platform dict to array for pie chart
+  const platformEntries = Object.entries(stats.by_platform);
+  const totalPlatformCount = platformEntries.reduce((sum, [, c]) => sum + c, 0);
+  const platformData: PlatformBreakdown[] = platformEntries.map(([platform, count]) => ({
+    platform,
+    count,
+    percentage: totalPlatformCount > 0 ? count / totalPlatformCount : 0,
+  }));
+
   // Pie chart: calculate conic-gradient
   let pieGradient = "conic-gradient(";
   let cumulativeDeg = 0;
   const pieSegments: { platform: string; startDeg: number; endDeg: number }[] = [];
 
-  stats.by_platform.forEach((p, idx) => {
+  platformData.forEach((p, idx) => {
     const deg = p.percentage * 360;
     const startDeg = cumulativeDeg;
     cumulativeDeg += deg;
     pieSegments.push({ platform: p.platform, startDeg, endDeg: cumulativeDeg });
     const color = getPlatformColor(p.platform);
     pieGradient += `${color} ${startDeg}deg ${cumulativeDeg}deg`;
-    if (idx < stats.by_platform.length - 1) pieGradient += ", ";
+    if (idx < platformData.length - 1) pieGradient += ", ";
   });
 
-  if (stats.by_platform.length === 0) {
+  if (platformData.length === 0) {
     pieGradient += "#e2e8f0 0deg 360deg";
   }
   pieGradient += ")";
@@ -391,7 +401,7 @@ function StatsSection({ stats, isLoading }: StatsSectionProps) {
               <h4 className="mb-3 text-xs font-medium text-slate-500 dark:text-slate-400">
                 平台分布
               </h4>
-              {stats.by_platform.length === 0 ? (
+              {platformData.length === 0 ? (
                 <p className="py-8 text-center text-sm text-slate-400">暂无数据</p>
               ) : (
                 <div className="flex flex-col items-center gap-4 sm:flex-row">
@@ -402,7 +412,7 @@ function StatsSection({ stats, isLoading }: StatsSectionProps) {
                   />
                   {/* Legend */}
                   <div className="space-y-1.5">
-                    {stats.by_platform.map((p) => (
+                    {platformData.map((p) => (
                       <div key={p.platform} className="flex items-center gap-2 text-sm">
                         <span
                           className={cn("h-3 w-3 rounded-full shrink-0", getPlatformColor(p.platform))}
@@ -1133,7 +1143,7 @@ export default function ApplicationsPage() {
           {listData && !listIsError && (
             <Pagination
               page={listData.page}
-              pageSize={listData.pageSize}
+              pageSize={listData.page_size}
               total={listData.total}
               onChange={handlePageChange}
             />

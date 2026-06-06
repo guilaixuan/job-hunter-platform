@@ -6,7 +6,10 @@
  * 2. 消息路由（服务器 ↔ Content Script）
  * 3. Token 管理与心跳保活
  * 4. 自动重连与健康检查
+ * 5. Popup 消息处理（状态查询、统计、日志）
  */
+
+export default defineBackground(() => {
 
 // ── 类型定义 ──────────────────────────────────────────────
 
@@ -28,6 +31,15 @@ type ContentMessage =
   | { type: "incoming_message"; platform: string; peer_id: string; peer_name: string; content: string; timestamp: string }
   | { type: "apply_result"; application_id: string; status: string; platform_response: string }
   | { type: "page_loaded"; url: string; platform: string; title: string };
+
+/** Popup → 扩展的消息类型 */
+type PopupMessageType =
+  | "get_status"
+  | "get_stats"
+  | "get_recent_activities"
+  | "get_auto_reply_state"
+  | "set_auto_reply"
+  | "open_tab";
 
 // ── 配置 ──────────────────────────────────────────────────
 
@@ -54,6 +66,32 @@ let reconnectAttempt = 0;
 let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
 let heartbeatTimer: ReturnType<typeof setInterval> | null = null;
 let isManualClose = false; // 手动关闭时不触发自动重连
+
+// ── 活动日志（供 popup 读取） ──────────────────────────────
+const activityLogs: Array<{ id: string; type: string; text: string; time: string; platform?: string }> = [];
+const MAX_LOGS = 50;
+
+function addActivity(
+  type: "apply" | "message" | "interview" | "system",
+  text: string,
+  platform?: string,
+): void {
+  const id = `${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+  activityLogs.unshift({ id, type, text, time: new Date().toISOString(), platform });
+  if (activityLogs.length > MAX_LOGS) {
+    activityLogs.pop();
+  }
+}
+
+// ── 统计数据 ────────────────────────────────────────────────
+const dailyStats = {
+  todayApplications: 0,
+  unreadMessages: 0,
+  upcomingInterviews: 0,
+};
+
+// ── 自动回复开关 ────────────────────────────────────────────
+let autoReplyEnabled = false;
 
 // ── 工具函数 ──────────────────────────────────────────────
 
@@ -354,18 +392,48 @@ function handleServerError(msg: { message: string }): void {
   sendNotification("Job Hunter 错误", msg.message);
 }
 
-// ── Content Script 消息监听 ───────────────────────────────
+// ── 运行时消息监听（Content Script + Popup） ────────────────
 
-/** 监听来自 content script 的消息 */
+/** 检查是否为 Content Script 消息类型 */
+function isContentMsgType(type: string): type is ContentMessage["type"] {
+  return type === "incoming_message" || type === "apply_result" || type === "page_loaded";
+}
+
+/** 检查是否为 Popup 消息类型 */
+function isPopupMsgType(type: string): type is PopupMessageType {
+  return [
+    "get_status",
+    "get_stats",
+    "get_recent_activities",
+    "get_auto_reply_state",
+    "set_auto_reply",
+    "open_tab",
+  ].includes(type);
+}
+
+/** 统一的消息监听器 —— 根据 type 分发到不同处理函数 */
 chrome.runtime.onMessage.addListener(
   (
-    message: ContentMessage,
+    message: Record<string, unknown> | undefined,
     sender: chrome.runtime.MessageSender,
     sendResponse: (response?: unknown) => void,
   ) => {
-    // 使用 void 异步处理，避免阻塞消息通道
-    void handleContentMessage(message, sender);
-    // 返回 true 表示异步响应已处理（如果不需要 sendResponse 可省略）
+    if (!message || typeof message.type !== "string") return false;
+
+    const msgType = message.type;
+
+    // Popup 消息：需要 sendResponse 回调
+    if (isPopupMsgType(msgType)) {
+      void handlePopupMessage(message, sendResponse);
+      return true; // 保持消息通道开放以便异步 sendResponse
+    }
+
+    // Content Script 消息：异步转发到服务器
+    if (isContentMsgType(msgType)) {
+      void handleContentMessage(message as unknown as ContentMessage, sender);
+      return false;
+    }
+
     return false;
   },
 );
@@ -388,6 +456,9 @@ async function handleContentMessage(
         content: msg.content,
         timestamp: msg.timestamp,
       });
+      // 更新未读计数
+      dailyStats.unreadMessages++;
+      addActivity("message", `来自 ${msg.peer_name || msg.peer_id} 的新消息`, msg.platform);
       break;
 
     case "apply_result":
@@ -398,6 +469,13 @@ async function handleContentMessage(
         status: msg.status,
         platform_response: msg.platform_response,
       });
+      // 更新投递统计
+      if (msg.status === "success") {
+        dailyStats.todayApplications++;
+        addActivity("apply", `投递 ${msg.application_id} 成功`, msg.platform_response);
+      } else {
+        addActivity("system", `投递 ${msg.application_id} 失败: ${msg.platform_response}`);
+      }
       break;
 
     case "page_loaded":
@@ -412,6 +490,61 @@ async function handleContentMessage(
 
     default:
       log("warn", "未知 Content Script 消息类型", msg);
+  }
+}
+
+/** 处理 Popup 发送的消息 */
+async function handlePopupMessage(
+  msg: Record<string, unknown>,
+  sendResponse: (response?: unknown) => void,
+): Promise<void> {
+  log("info", "收到 Popup 消息", msg.type);
+
+  switch (msg.type) {
+    case "get_status": {
+      const isConnected = ws !== null && ws.readyState === WebSocket.OPEN;
+      sendResponse({ connected: isConnected });
+      break;
+    }
+
+    case "get_stats": {
+      sendResponse(dailyStats);
+      break;
+    }
+
+    case "get_recent_activities": {
+      const limit = (msg.limit as number) ?? 5;
+      sendResponse(activityLogs.slice(0, limit));
+      break;
+    }
+
+    case "get_auto_reply_state": {
+      sendResponse({ enabled: autoReplyEnabled });
+      break;
+    }
+
+    case "set_auto_reply": {
+      autoReplyEnabled = (msg.enabled as boolean) ?? false;
+      log("info", `自动回复已${autoReplyEnabled ? "开启" : "关闭"}`);
+      addActivity("system", `自动回复${autoReplyEnabled ? "已开启" : "已关闭"}`);
+      sendResponse({ success: true });
+      break;
+    }
+
+    case "open_tab": {
+      const url = msg.url as string;
+      if (url) {
+        await chrome.tabs.create({ url });
+        sendResponse({ success: true });
+      } else {
+        sendResponse({ success: false, error: "缺少 url 参数" });
+      }
+      break;
+    }
+
+    default:
+      log("warn", "未知 Popup 消息类型", msg.type);
+      sendResponse({ error: "未知消息类型" });
   }
 }
 
@@ -483,5 +616,7 @@ async function init(): Promise<void> {
   await connect();
 }
 
-// 启动初始化
-void init();
+  // 启动初始化
+  void init();
+
+}); // defineBackground

@@ -1,0 +1,99 @@
+- generic [active] [ref=e1]:
+  - banner [ref=e2]:
+    - navigation [ref=e3]:
+      - link "Logo Job Hunter" [ref=e4] [cursor=pointer]:
+        - /url: /
+        - img "Logo" [ref=e5]: 🎯
+        - generic [ref=e6]: Job Hunter
+      - generic [ref=e7]:
+        - generic [ref=e8]: 应届生求职助手
+        - link "📊 仪表盘" [ref=e9] [cursor=pointer]:
+          - /url: /dashboard
+        - link "📄 简历" [ref=e10] [cursor=pointer]:
+          - /url: /resumes
+        - link "🔍 岗位" [ref=e11] [cursor=pointer]:
+          - /url: /jobs
+        - link "💬 消息" [ref=e12] [cursor=pointer]:
+          - /url: /messages
+        - link "📅 面试" [ref=e13] [cursor=pointer]:
+          - /url: /interviews
+        - link "📊 投递" [ref=e14] [cursor=pointer]:
+          - /url: /applications
+        - link "⚙️ 设置" [ref=e15] [cursor=pointer]:
+          - /url: /settings
+  - main [ref=e16]:
+    - generic [ref=e17]:
+      - navigation "面包屑导航" [ref=e18]:
+        - link "首页" [ref=e19] [cursor=pointer]:
+          - /url: /
+        - text: /岗位搜索
+      - generic [ref=e20]:
+        - generic [ref=e22]:
+          - heading "🔍 岗位搜索" [level=1] [ref=e23]
+          - paragraph [ref=e24]: 搜索海量校招岗位，精准匹配你的职业起点
+        - complementary [ref=e27]:
+          - generic [ref=e29]:
+            - generic [ref=e30]:
+              - generic [ref=e31]: 关键词
+              - generic [ref=e32]:
+                - img [ref=e33]
+                - textbox "岗位/公司/技能" [ref=e36]
+            - generic [ref=e37]:
+              - generic [ref=e38]: 平台
+              - generic [ref=e39]:
+                - generic [ref=e40] [cursor=pointer]:
+                  - checkbox "Boss直聘" [ref=e41]
+                  - generic [ref=e42]: Boss直聘
+                - generic [ref=e43] [cursor=pointer]:
+                  - checkbox "智联招聘" [ref=e44]
+                  - generic [ref=e45]: 智联招聘
+                - generic [ref=e46] [cursor=pointer]:
+                  - checkbox "前程无忧" [ref=e47]
+                  - generic [ref=e48]: 前程无忧
+                - generic [ref=e49] [cursor=pointer]:
+                  - checkbox "实习僧" [ref=e50]
+                  - generic [ref=e51]: 实习僧
+                - generic [ref=e52] [cursor=pointer]:
+                  - checkbox "拉勾" [ref=e53]
+                  - generic [ref=e54]: 拉勾
+                - generic [ref=e55] [cursor=pointer]:
+                  - checkbox "牛客网" [ref=e56]
+                  - generic [ref=e57]: 牛客网
+            - generic [ref=e58]:
+              - generic [ref=e59]: 城市
+              - combobox "输入城市名称" [ref=e60]
+            - generic [ref=e61]:
+              - generic [ref=e62]: 薪资范围 (K/月)
+              - generic [ref=e63]:
+                - spinbutton [ref=e64]
+                - generic [ref=e65]: —
+                - spinbutton [ref=e66]
+            - generic [ref=e67]:
+              - generic [ref=e68]: 经验要求
+              - combobox [ref=e69]:
+                - option "不限" [selected]
+                - option "应届生"
+                - option "1-3年"
+                - option "3-5年"
+                - option "5-10年"
+            - generic [ref=e70]:
+              - generic [ref=e71]: 学历要求
+              - combobox [ref=e72]:
+                - option "不限" [selected]
+                - option "大专"
+                - option "本科"
+                - option "硕士"
+                - option "博士"
+            - generic [ref=e73]:
+              - generic [ref=e74]: 排序
+              - combobox [ref=e75]:
+                - option "最新发布" [selected]
+                - option "薪资最高"
+                - option "最相关"
+            - generic [ref=e76]:
+              - button "搜索" [ref=e77] [cursor=pointer]:
+                - img [ref=e78]
+                - text: 搜索
+              - button "重置" [ref=e81] [cursor=pointer]
+  - contentinfo [ref=e169]:
+    - generic [ref=e170]: © 2026 Job Hunter · 应届生求职助手

@@ -9,7 +9,7 @@
 **在执行任何具体项目方案之前，必须先将完整方案提交给我，我明确允许后才能执行。**
 
 ### 方案实施机制
-**在执行任何具体项目方案之前，必须先创建多个子agent负责不同部分，各个子agent进行协调合作，不各自为战，必须要有个子agent做对应的功能检查审核修改接着进行全局的项目功能检查审核修改，调用对应以及相关的子agent进行修复。**
+**执行方案前，先创建多个子 agent 分工协作，其中必须有一个子 agent 负责方案功能检查审核（验证功能及对应接口/方法是否被正确调用以及功能里面的方案接口有无被正确调用），然后进行全局项目功能检查审核，并调用相关子 agent 进行修复。**
 
 适用范围：
 - ✅ 新建模块、功能开发、重构、架构变更
@@ -161,7 +161,15 @@ API 路由层 → 应用服务层 → 领域层 → 基础设施层
 
 ## 4. 开发工作流
 
+### Python 环境
+
+- **Python 3.12 路径**：`C:\Users\Yxh\AppData\Local\Programs\Python\Python312\python.exe`
+- `backend/.python-version` 已设为 `3.12`，`uv venv` 会自动读取
+- 若 uv 找不到 3.12，手动指定：`uv venv --python "C:\Users\Yxh\AppData\Local\Programs\Python\Python312\python.exe"`
+- 系统 `python` 命令指向 Anaconda Python 3.9，**不能直接使用**
+
 ### 包管理器
+
 - Python：**uv** (或 pip)
 - Node.js：**pnpm**
 

@@ -8,6 +8,18 @@
  * 4. 平台检测：自动识别当前招聘平台
  */
 
+export default defineContentScript({
+  matches: [
+    "*://*.zhipin.com/*",
+    "*://*.zhaopin.com/*",
+    "*://*.51job.com/*",
+    "*://*.lagou.com/*",
+    "*://*.shixiseng.com/*",
+  ],
+  runAt: "document_idle",
+
+  main() {
+
 // ============================================================
 // 类型定义
 // ============================================================
@@ -809,6 +821,12 @@ chrome.runtime.onMessage.addListener(
       }
       return true;
     }
+
+    // Ping 检查（供 popup / background 检测 content script 连接状态）
+    if (msg.type === "ping") {
+      sendResponse({ type: "pong", platform: currentPlatform });
+      return true;
+    }
   },
 );
 
@@ -836,5 +854,8 @@ function init(): void {
   }
 }
 
-// 启动
-init();
+  // 启动
+  init();
+
+  }, // main
+}); // defineContentScript

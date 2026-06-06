@@ -209,6 +209,12 @@ async def search_jobs(
     page = kwargs.pop("page", 1)
     page_size = kwargs.pop("page_size", 20)
 
+    # 支持逗号分隔的多平台筛选（如 "boss,zhilian"）
+    platform_val: str | None = kwargs.get("platform")
+    if platform_val and "," in platform_val:
+        kwargs["platforms"] = [p.strip() for p in platform_val.split(",") if p.strip()]
+        del kwargs["platform"]
+
     # 将剩余参数按服务方法签名传入（忽略 is_active 显式传 False 的场景）
     jobs, total = await svc.search_jobs(**kwargs, page=page, page_size=page_size)
 
@@ -254,7 +260,7 @@ async def recommendations(
     Returns:
         {code: 200, data: [{job: …, match_score: float}, …]}
     """
-    user_id: UUID = current_user["user_id"]
+    user_id = UUID(current_user["user_id"])
     svc = get_job_service(db)
 
     results = await svc.get_recommendations(user_id)

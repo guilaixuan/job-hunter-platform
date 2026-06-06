@@ -1,0 +1,53 @@
+- generic [active] [ref=e1]:
+  - banner [ref=e2]:
+    - navigation [ref=e3]:
+      - link "Logo Job Hunter" [ref=e4] [cursor=pointer]:
+        - /url: /
+        - img "Logo" [ref=e5]: 🎯
+        - generic [ref=e6]: Job Hunter
+      - generic [ref=e7]:
+        - generic [ref=e8]: 应届生求职助手
+        - link "📊 仪表盘" [ref=e9] [cursor=pointer]:
+          - /url: /dashboard
+        - link "📄 简历" [ref=e10] [cursor=pointer]:
+          - /url: /resumes
+        - link "🔍 岗位" [ref=e11] [cursor=pointer]:
+          - /url: /jobs
+        - link "💬 消息" [ref=e12] [cursor=pointer]:
+          - /url: /messages
+        - link "📅 面试" [ref=e13] [cursor=pointer]:
+          - /url: /interviews
+        - link "📊 投递" [ref=e14] [cursor=pointer]:
+          - /url: /applications
+        - link "⚙️ 设置" [ref=e15] [cursor=pointer]:
+          - /url: /settings
+  - main [ref=e16]:
+    - main [ref=e17]:
+      - generic [ref=e18]:
+        - generic [ref=e19]:
+          - generic [ref=e20]: 🎯
+          - heading "登录" [level=3] [ref=e21]
+          - paragraph [ref=e22]: 欢迎回来，继续你的求职之旅
+        - generic [ref=e24]:
+          - generic [ref=e25]:
+            - text: 邮箱
+            - generic [ref=e26]:
+              - img [ref=e27]
+              - textbox "邮箱" [ref=e30]:
+                - /placeholder: 请输入邮箱
+          - generic [ref=e31]:
+            - text: 密码
+            - generic [ref=e32]:
+              - img [ref=e33]
+              - textbox "密码" [ref=e36]:
+                - /placeholder: 请输入密码
+              - button "显示密码" [ref=e37] [cursor=pointer]:
+                - img [ref=e38]
+          - button "登录" [ref=e41] [cursor=pointer]
+        - paragraph [ref=e43]:
+          - text: 还没有账号？
+          - link "立即注册 →" [ref=e44] [cursor=pointer]:
+            - /url: /register
+  - contentinfo [ref=e45]:
+    - generic [ref=e46]: © 2026 Job Hunter · 应届生求职助手
+  - alert [ref=e47]

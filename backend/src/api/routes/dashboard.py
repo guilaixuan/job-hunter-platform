@@ -72,7 +72,9 @@ async def dashboard_stats(
     """
     svc: DashboardService = get_dashboard_service(db)
 
-    stats: dict[str, Any] = await svc.get_dashboard_stats()
+    stats: dict[str, Any] = await svc.get_dashboard_stats(
+        user_id=current_user["user_id"],
+    )
 
     logger.info(
         "仪表盘统计查询完成",

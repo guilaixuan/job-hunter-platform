@@ -32,21 +32,5 @@ export default defineConfig({
         "128": "icons/icon.svg",
       },
     },
-    background: {
-      service_worker: "entrypoints/background.ts",
-    },
-    content_scripts: [
-      {
-        matches: [
-          "*://*.zhipin.com/*",
-          "*://*.zhaopin.com/*",
-          "*://*.51job.com/*",
-          "*://*.lagou.com/*",
-          "*://*.shixiseng.com/*",
-        ],
-        js: ["entrypoints/content.ts"],
-        run_at: "document_idle",
-      },
-    ],
   },
 });

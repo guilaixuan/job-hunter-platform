@@ -4,6 +4,7 @@ import { useQuery } from "@tanstack/react-query";
 import Link from "next/link";
 import {
   BriefcaseBusiness,
+  Globe,
   Send,
   Calendar,
   MessageSquare,
@@ -153,8 +154,8 @@ function DashboardSkeleton() {
       </div>
 
       {/* Quick actions skeleton */}
-      <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-        {Array.from({ length: 4 }).map((_, i) => (
+      <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
+        {Array.from({ length: 5 }).map((_, i) => (
           <Card key={i}>
             <CardContent className="p-5">
               <div className="space-y-3">
@@ -760,7 +761,7 @@ export default function DashboardPage() {
               <h2 className="mb-4 text-lg font-semibold text-slate-900 dark:text-white">
                 快捷操作
               </h2>
-              <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
+              <div className="grid gap-4 sm:grid-cols-3 lg:grid-cols-5">
                 <QuickActionCard
                   href="/jobs"
                   icon={<Search className="h-5 w-5" />}
@@ -769,6 +770,16 @@ export default function DashboardPage() {
                   gradient="from-blue-500/10 to-cyan-500/10"
                   iconBg="bg-blue-100 dark:bg-blue-950"
                   iconColor="text-blue-600 dark:text-blue-400"
+                />
+
+                <QuickActionCard
+                  href="/jobs"
+                  icon={<Globe className="h-5 w-5" />}
+                  title="多平台抓取"
+                  description="一键从 Boss直聘、智联、前程无忧等多平台抓取最新岗位"
+                  gradient="from-rose-500/10 to-pink-500/10"
+                  iconBg="bg-rose-100 dark:bg-rose-950"
+                  iconColor="text-rose-600 dark:text-rose-400"
                 />
 
                 <QuickActionCard

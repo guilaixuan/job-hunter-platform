@@ -1,4 +1,5 @@
 import structlog
+from src.infrastructure.database.models import *  # noqa
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
@@ -25,6 +26,11 @@ app = FastAPI(
     title="Job Hunter API",
     version="0.1.0",
 )
+
+# GZip compression — reduce response size for large JSON payloads
+from fastapi.middleware.gzip import GZipMiddleware
+
+app.add_middleware(GZipMiddleware, minimum_size=1024)
 
 # CORS middleware
 app.add_middleware(
@@ -59,23 +65,23 @@ app.add_api_websocket_route("/ws", websocket_endpoint)
 
 @app.on_event("startup")
 async def startup() -> None:
-    from src.infrastructure.database.models import *  # noqa
+    # from src.infrastructure.database.models import *  # noqa
 
-    logger.info("🚀 Job Hunter API started")
+    logger.info("Job Hunter API started")
     try:
         await redis_client.connect()
-        logger.info("✅ Redis connected")
+        logger.info("Redis connected")
     except Exception as e:
-        logger.warning(f"⚠️ Redis unavailable, continuing without cache: {e}")
+        logger.warning(f"Redis unavailable, continuing without cache: {e}")
 
 
 @app.on_event("shutdown")
 async def shutdown() -> None:
-    logger.info("👋 Job Hunter API shutting down")
+    logger.info("Job Hunter API shutting down")
     try:
         await redis_client.disconnect()
     except Exception as e:
-        logger.warning(f"⚠️ Redis disconnect error: {e}")
+        logger.warning(f"Redis disconnect error: {e}")
     try:
         await deepseek_client.close()
     except Exception as e:

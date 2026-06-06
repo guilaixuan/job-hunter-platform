@@ -1,0 +1,104 @@
+- generic [active] [ref=e1]:
+  - banner [ref=e2]:
+    - navigation [ref=e3]:
+      - link "Logo Job Hunter" [ref=e4] [cursor=pointer]:
+        - /url: /
+        - img "Logo" [ref=e5]: 🎯
+        - generic [ref=e6]: Job Hunter
+      - generic [ref=e7]:
+        - generic [ref=e8]: 应届生求职助手
+        - link "📊 仪表盘" [ref=e9] [cursor=pointer]:
+          - /url: /dashboard
+        - link "📄 简历" [ref=e10] [cursor=pointer]:
+          - /url: /resumes
+        - link "🔍 岗位" [ref=e11] [cursor=pointer]:
+          - /url: /jobs
+        - link "💬 消息" [ref=e12] [cursor=pointer]:
+          - /url: /messages
+        - link "📅 面试" [ref=e13] [cursor=pointer]:
+          - /url: /interviews
+        - link "📊 投递" [ref=e14] [cursor=pointer]:
+          - /url: /applications
+        - link "⚙️ 设置" [ref=e15] [cursor=pointer]:
+          - /url: /settings
+  - main [ref=e16]:
+    - generic [ref=e17]:
+      - navigation "面包屑导航" [ref=e18]:
+        - list [ref=e19]:
+          - listitem [ref=e20]:
+            - link "首页" [ref=e21] [cursor=pointer]:
+              - /url: /
+          - listitem [ref=e22]: ›
+          - listitem [ref=e23]: 简历管理
+      - generic [ref=e24]:
+        - generic [ref=e25]:
+          - link "返回简历列表" [ref=e26] [cursor=pointer]:
+            - /url: /resumes
+            - img [ref=e27]
+            - text: 返回简历列表
+          - heading "创建简历" [level=1] [ref=e29]
+        - generic [ref=e30]:
+          - generic [ref=e33]:
+            - img [ref=e34]
+            - generic [ref=e37]:
+              - paragraph [ref=e38]: "Quick Import: Upload PDF Resume"
+              - paragraph [ref=e39]: Drag & drop your PDF resume, or click to select. AI will auto-fill all fields.
+            - button "Select PDF File" [ref=e40] [cursor=pointer]:
+              - img [ref=e41]
+              - text: Select PDF File
+          - generic [ref=e44]:
+            - heading "基本信息" [level=3] [ref=e46]
+            - generic [ref=e47]:
+              - generic [ref=e48]:
+                - text: 简历名称 *
+                - textbox "简历名称 *" [ref=e49]:
+                  - /placeholder: 例如：我的校招简历
+              - generic [ref=e50]:
+                - generic [ref=e51]:
+                  - text: 手机号 *
+                  - textbox "手机号 *" [ref=e52]:
+                    - /placeholder: 请输入手机号
+                - generic [ref=e53]:
+                  - text: 邮箱 *
+                  - textbox "邮箱 *" [ref=e54]:
+                    - /placeholder: 请输入邮箱
+          - generic [ref=e55]:
+            - generic [ref=e56]:
+              - heading "教育经历" [level=3] [ref=e57]
+              - button "添加教育经历" [ref=e58] [cursor=pointer]:
+                - img [ref=e59]
+                - text: 添加教育经历
+            - paragraph [ref=e61]: 暂无教育经历，点击上方按钮添加
+          - generic [ref=e62]:
+            - generic [ref=e63]:
+              - heading "实习经历" [level=3] [ref=e64]
+              - button "添加实习经历" [ref=e65] [cursor=pointer]:
+                - img [ref=e66]
+                - text: 添加实习经历
+            - paragraph [ref=e68]: 暂无实习经历，点击上方按钮添加
+          - generic [ref=e69]:
+            - generic [ref=e70]:
+              - heading "项目经历" [level=3] [ref=e71]
+              - button "添加项目经历" [ref=e72] [cursor=pointer]:
+                - img [ref=e73]
+                - text: 添加项目经历
+            - paragraph [ref=e75]: 暂无项目经历，点击上方按钮添加
+          - generic [ref=e76]:
+            - heading "技能标签" [level=3] [ref=e78]
+            - generic [ref=e79]:
+              - generic [ref=e80]:
+                - text: 添加技能
+                - textbox "输入技能名称后按 Enter 添加" [ref=e81]
+              - paragraph [ref=e82]: 暂无技能标签，在上方输入框中添加
+          - generic [ref=e83]:
+            - generic [ref=e84]:
+              - heading "奖项证书" [level=3] [ref=e85]
+              - button "添加奖项" [ref=e86] [cursor=pointer]:
+                - img [ref=e87]
+                - text: 添加奖项
+            - paragraph [ref=e89]: 暂无奖项证书，点击上方按钮添加
+        - generic [ref=e92]:
+          - button "保存" [ref=e93] [cursor=pointer]
+          - button "保存并设为当前简历" [ref=e94] [cursor=pointer]
+  - contentinfo [ref=e95]:
+    - generic [ref=e96]: © 2026 Job Hunter · 应届生求职助手
