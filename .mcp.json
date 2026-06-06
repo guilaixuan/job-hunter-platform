@@ -1,0 +1,24 @@
+{
+  "mcpServers": {
+    "postgres": {
+      "command": "cmd",
+      "args": ["/c", "npx", "-y", "@yawlabs/postgres-mcp"],
+      "env": {
+        "ALLOW_WRITES": "1",
+        "DATABASE_URL": "postgresql://postgres:postgres@localhost:5432/postgres"
+      }
+    },
+    "playwright": {
+      "command": "cmd",
+      "args": ["/c", "npx", "@playwright/mcp@latest"]
+    },
+    "playwright-stealth": {
+      "command": "cmd",
+      "args": ["/c", "npx", "-y", "@executeautomation/playwright-mcp-server"]
+    },
+    "redis": {
+      "command": "cmd",
+      "args": ["/c", "npx", "-y", "@gongrzhe/server-redis-mcp@1.0.0", "redis://localhost:6379"]
+    }
+  }
+}

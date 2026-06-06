@@ -1,0 +1,99 @@
+# ============================================================
+# Job Hunter - 本地开发环境 Docker Compose
+# 使用方式: docker compose -f docker/docker-compose.yml up -d
+# ============================================================
+
+version: "3.8"
+
+services:
+  # --------------------------------------------------
+  # PostgreSQL 16 + pgvector 向量扩展
+  # 用途: 主数据库，存储业务数据 + 向量嵌入
+  # --------------------------------------------------
+  postgres:
+    image: pgvector/pgvector:pg16
+    container_name: job-hunter-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_DB: job_hunter
+      POSTGRES_USER: hunter
+      POSTGRES_PASSWORD: hunter123
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U hunter -d job_hunter"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - job-hunter-net
+    # 开启 pgvector 扩展（首次启动时执行）
+    command: >
+      postgres
+      -c shared_preload_libraries=vector
+
+  # --------------------------------------------------
+  # Redis 7 - 缓存 & 消息队列
+  # 用途: 会话缓存、热点数据缓存、Celery 任务队列
+  # --------------------------------------------------
+  redis:
+    image: redis:7-alpine
+    container_name: job-hunter-redis
+    restart: unless-stopped
+    ports:
+      - "6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    networks:
+      - job-hunter-net
+
+  # --------------------------------------------------
+  # MinIO - 对象存储 (S3 兼容)
+  # 用途: 文件存储（简历、附件、截图等）
+  # --------------------------------------------------
+  minio:
+    image: minio/minio:latest
+    container_name: job-hunter-minio
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: minioadmin
+      MINIO_ROOT_PASSWORD: minioadmin123
+    ports:
+      - "9000:9000"   # S3 API
+      - "9001:9001"   # Web 管理控制台
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:9000/minio/health/live"]
+      interval: 30s
+      timeout: 10s
+      retries: 3
+    networks:
+      - job-hunter-net
+
+# ============================================================
+# 命名卷 - 数据持久化
+# ============================================================
+volumes:
+  pgdata:
+    name: job-hunter-pgdata
+  redis_data:
+    name: job-hunter-redis-data
+  minio_data:
+    name: job-hunter-minio-data
+
+# ============================================================
+# 共享网络
+# ============================================================
+networks:
+  job-hunter-net:
+    name: job-hunter-net
+    driver: bridge
