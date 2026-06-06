@@ -113,7 +113,7 @@ async function getWsUrl(): Promise<string> {
 function sendNotification(title: string, message: string): void {
   chrome.notifications.create({
     type: "basic",
-    iconUrl: "icons/128.png",
+    iconUrl: "icons/icon.svg",
     title,
     message,
     priority: 2,
@@ -420,8 +420,8 @@ async function handleContentMessage(
 /** 根据平台标识返回域名片段（用于 tab 匹配） */
 function getPlatformDomain(platform: string): string {
   const map: Record<string, string> = {
-    zhipin: "zhipin.com",
-    zhaopin: "zhaopin.com",
+    boss: "zhipin.com",
+    zhilian: "zhaopin.com",
     "51job": "51job.com",
     lagou: "lagou.com",
     shixiseng: "shixiseng.com",

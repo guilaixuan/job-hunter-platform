@@ -401,6 +401,99 @@ class InterviewService:
         return interviews
 
     # ------------------------------------------------------------------
+    # 获取单条 & 更新
+    # ------------------------------------------------------------------
+
+    async def get_interview(
+        self,
+        interview_id: UUID,
+        user_id: UUID,
+    ) -> Optional[Interview]:
+        """获取单条面试记录（含所有权校验）。
+
+        Args:
+            interview_id: 面试记录唯一标识。
+            user_id: 用户唯一标识（用于权限校验）。
+
+        Returns:
+            匹配的 Interview ORM 对象，不存在或不属于当前用户时返回 None。
+        """
+        stmt = select(Interview).where(
+            Interview.id == interview_id,
+            Interview.user_id == user_id,
+        )
+        result = await self.db.execute(stmt)
+        interview: Optional[Interview] = result.scalars().first()
+
+        logger.debug(
+            "get_interview",
+            interview_id=str(interview_id),
+            user_id=str(user_id),
+            found=interview is not None,
+        )
+        return interview
+
+    async def update_interview(
+        self,
+        interview_id: UUID,
+        user_id: UUID,
+        updates: dict[str, Any],
+    ) -> Interview:
+        """更新面试记录（含所有权校验）。
+
+        仅对 updates 中提供的字段进行部分更新。
+
+        Args:
+            interview_id: 面试记录唯一标识。
+            user_id: 用户唯一标识（用于权限校验）。
+            updates: 要更新的字段字典。
+
+        Returns:
+            更新后的 Interview ORM 对象。
+
+        Raises:
+            ValueError: 面试记录不存在或不属于当前用户时抛出。
+        """
+        if not updates:
+            raise ValueError("没有提供任何更新字段")
+
+        # 校验所有权
+        stmt_check = select(Interview).where(
+            Interview.id == interview_id,
+            Interview.user_id == user_id,
+        )
+        result = await self.db.execute(stmt_check)
+        existing = result.scalars().first()
+
+        if existing is None:
+            raise ValueError("面试记录不存在或不属于当前用户")
+
+        # 添加更新时间戳
+        updates["updated_at"] = datetime.now(timezone.utc)
+
+        stmt = (
+            update(Interview)
+            .where(Interview.id == interview_id, Interview.user_id == user_id)
+            .values(**updates)
+        )
+        await self.db.execute(stmt)
+        await self.db.commit()
+
+        # 重新获取更新后的记录
+        refresh_result = await self.db.execute(stmt_check)
+        updated = refresh_result.scalars().first()
+        if updated is None:
+            raise RuntimeError("更新后无法获取面试记录")
+
+        logger.info(
+            "面试记录更新成功",
+            interview_id=str(interview_id),
+            user_id=str(user_id),
+            fields=list(updates.keys()),
+        )
+        return updated
+
+    # ------------------------------------------------------------------
     # 更新状态
     # ------------------------------------------------------------------
 

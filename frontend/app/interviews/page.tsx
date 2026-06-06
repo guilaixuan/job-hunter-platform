@@ -48,7 +48,7 @@ import { Label } from "@/components/ui/label";
    ================================================================ */
 
 interface Interview {
-  id: number;
+  id: string;
   job_title: string;
   company: string;
   interview_time: string;
@@ -390,9 +390,9 @@ function CalendarStrip({
 
 interface InterviewCardProps {
   interview: Interview;
-  onConfirm: (id: number) => void;
-  onReschedule: (id: number) => void;
-  onCancel: (id: number) => void;
+  onConfirm: (id: string) => void;
+  onReschedule: (id: string) => void;
+  onCancel: (id: string) => void;
   isMutating: boolean;
 }
 
@@ -833,7 +833,7 @@ export default function InterviewsPage() {
 
   const [selectedDate, setSelectedDate] = useState<string | null>(null);
   const [dialogOpen, setDialogOpen] = useState(false);
-  const [mutatingId, setMutatingId] = useState<number | null>(null);
+  const [mutatingId, setMutatingId] = useState<string | null>(null);
 
   const calendar = useCalendar();
 
@@ -875,7 +875,10 @@ export default function InterviewsPage() {
     queryKey: ["interviews", selectedDate ?? "upcoming"],
     queryFn: () => {
       const params: Record<string, string> = {};
-      if (selectedDate) params.date = selectedDate;
+      if (selectedDate) {
+        params.from_date = selectedDate + "T00:00:00";
+        params.to_date = selectedDate + "T23:59:59";
+      }
       return api.get<Interview[]>("/interviews", params);
     },
     enabled: isAuthenticated,
@@ -884,7 +887,7 @@ export default function InterviewsPage() {
   // ── Mutations ───────────────────────────────────────────────
 
   const confirmMutation = useMutation({
-    mutationFn: (id: number) =>
+    mutationFn: (id: string) =>
       api.patch<Interview>(`/interviews/${id}`, { status: "confirmed" }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["interviews"] });
@@ -894,7 +897,7 @@ export default function InterviewsPage() {
   });
 
   const cancelMutation = useMutation({
-    mutationFn: (id: number) =>
+    mutationFn: (id: string) =>
       api.patch<Interview>(`/interviews/${id}`, { status: "cancelled" }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["interviews"] });
@@ -904,7 +907,7 @@ export default function InterviewsPage() {
   });
 
   const rescheduleMutation = useMutation({
-    mutationFn: ({ id, newTime }: { id: number; newTime: string }) =>
+    mutationFn: ({ id, newTime }: { id: string; newTime: string }) =>
       api.patch<Interview>(`/interviews/${id}`, {
         interview_time: newTime,
         status: "pending",
@@ -919,7 +922,7 @@ export default function InterviewsPage() {
   // ── Handlers ────────────────────────────────────────────────
 
   const handleConfirm = useCallback(
-    (id: number) => {
+    (id: string) => {
       setMutatingId(id);
       confirmMutation.mutate(id);
     },
@@ -927,7 +930,7 @@ export default function InterviewsPage() {
   );
 
   const handleReschedule = useCallback(
-    (id: number) => {
+    (id: string) => {
       // Prompt for new date/time
       const newTime = window.prompt("请输入新的面试时间 (YYYY-MM-DDTHH:mm):");
       if (!newTime) return;
@@ -938,7 +941,7 @@ export default function InterviewsPage() {
   );
 
   const handleCancel = useCallback(
-    (id: number) => {
+    (id: string) => {
       if (!window.confirm("确定取消这个面试吗？")) return;
       setMutatingId(id);
       cancelMutation.mutate(id);

@@ -43,13 +43,13 @@ type ApplicationStatus =
   | "cancelled";
 
 interface Application {
-  id: number;
-  job_title: string;
-  company: string;
-  platform: string;
+  id: string;
+  job_title?: string;
+  company?: string;
+  platform?: string;
   applied_at: string;
   status: ApplicationStatus;
-  resume_name: string | null;
+  resume_name?: string | null;
   platform_response: string | null;
   error_message: string | null;
 }
@@ -512,7 +512,7 @@ function Pagination({ page, pageSize, total, onChange }: PaginationProps) {
 
 interface ApplicationRowProps {
   app: Application;
-  onStatusChange: (id: number, status: ApplicationStatus) => void;
+  onStatusChange: (id: string, status: ApplicationStatus) => void;
   isMutating: boolean;
 }
 
@@ -854,7 +854,7 @@ export default function ApplicationsPage() {
   const isAuthenticated = useAuthStore((s) => s.isAuthenticated);
 
   const [filters, setFilters] = useState<ApplicationFilters>(DEFAULT_FILTERS);
-  const [mutatingId, setMutatingId] = useState<number | null>(null);
+  const [mutatingId, setMutatingId] = useState<string | null>(null);
 
   // ── Auth guard ──────────────────────────────────────────────
   useEffect(() => {
@@ -899,7 +899,7 @@ export default function ApplicationsPage() {
   // ── Mutations ───────────────────────────────────────────────
 
   const statusMutation = useMutation({
-    mutationFn: ({ id, status }: { id: number; status: ApplicationStatus }) =>
+    mutationFn: ({ id, status }: { id: string; status: ApplicationStatus }) =>
       api.patch(`/applications/${id}/status`, { status }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["applications"] });
@@ -913,7 +913,7 @@ export default function ApplicationsPage() {
   // ── Handlers ────────────────────────────────────────────────
 
   const handleStatusChange = useCallback(
-    (id: number, status: ApplicationStatus) => {
+    (id: string, status: ApplicationStatus) => {
       setMutatingId(id);
       statusMutation.mutate({ id, status });
     },

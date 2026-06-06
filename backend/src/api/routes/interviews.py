@@ -14,14 +14,13 @@
 
 from __future__ import annotations
 
-from datetime import datetime, timezone
+from datetime import datetime
 from typing import Any
 from uuid import UUID
 
 import structlog
 from fastapi import APIRouter, Depends, HTTPException, Query
 from pydantic import BaseModel, Field
-from sqlalchemy import select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from src.api.deps.auth import get_current_user
@@ -287,13 +286,9 @@ async def get_interview(
         HTTPException 404: 面试记录不存在或不属于当前用户。
     """
     user_id: UUID = current_user["user_id"]
+    svc = get_interview_service(db)
 
-    stmt = select(Interview).where(
-        Interview.id == interview_id,
-        Interview.user_id == user_id,
-    )
-    result = await db.execute(stmt)
-    interview = result.scalars().first()
+    interview = await svc.get_interview(interview_id=interview_id, user_id=user_id)
 
     if interview is None:
         raise HTTPException(status_code=404, detail="面试记录不存在")
@@ -328,36 +323,20 @@ async def update_interview(
         HTTPException 404: 面试记录不存在或不属于当前用户。
     """
     user_id: UUID = current_user["user_id"]
+    svc = get_interview_service(db)
 
     updates = {k: v for k, v in body.model_dump().items() if v is not None}
     if not updates:
         raise HTTPException(status_code=400, detail="没有提供任何更新字段")
 
-    # 校验所有权
-    stmt_check = select(Interview).where(
-        Interview.id == interview_id,
-        Interview.user_id == user_id,
-    )
-    result = await db.execute(stmt_check)
-    existing = result.scalars().first()
-
-    if existing is None:
-        raise HTTPException(status_code=404, detail="面试记录不存在或不属于当前用户")
-
-    # 添加更新时间戳
-    updates["updated_at"] = datetime.now(timezone.utc)
-
-    stmt = (
-        update(Interview)
-        .where(Interview.id == interview_id, Interview.user_id == user_id)
-        .values(**updates)
-    )
-    await db.execute(stmt)
-    await db.commit()
-
-    # 重新获取更新后的记录
-    refresh_result = await db.execute(stmt_check)
-    updated = refresh_result.scalars().first()
+    try:
+        updated = await svc.update_interview(
+            interview_id=interview_id,
+            user_id=user_id,
+            updates=updates,
+        )
+    except ValueError as exc:
+        raise HTTPException(status_code=404, detail=str(exc)) from exc
 
     logger.info(
         "面试记录更新成功",

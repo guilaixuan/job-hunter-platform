@@ -114,3 +114,27 @@ async def get_current_user(
         return payload
     except JWTError:
         raise credentials_exception from None
+
+
+def decode_access_token(token: str) -> dict[str, Any] | None:
+    """解码 JWT 访问令牌，返回载荷字典或 None。
+
+    适用于 WebSocket 认证等非 HTTP 上下文场景。
+    与 ``get_current_user`` 不同，此函数不会抛出 HTTPException。
+
+    Args:
+        token: JWT 令牌字符串。
+
+    Returns:
+        dict[str, Any] | None: 解码成功返回载荷字典（含 ``user_id``、``email`` 等），
+        无效或过期返回 None。
+    """
+    try:
+        payload: dict[str, Any] = jwt.decode(
+            token,
+            settings.jwt_secret_key,
+            algorithms=[settings.jwt_algorithm],
+        )
+        return payload
+    except JWTError:
+        return None

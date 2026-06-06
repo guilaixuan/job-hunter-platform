@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import uuid
 from typing import Any
 
 import structlog
@@ -53,7 +54,7 @@ class LoginRequest(BaseModel):
 class UserOut(BaseModel):
     """公开用户信息（不含密码）"""
 
-    id: int
+    id: str
     email: str
     full_name: str
 
@@ -85,7 +86,7 @@ async def register(body: RegisterRequest) -> dict[str, Any]:
     logger.info("user_registered", email=body.email, full_name=body.full_name)
 
     # Phase 1: mock user 记录
-    mock_user = {"id": 1, "email": body.email, "full_name": body.full_name}
+    mock_user = {"id": str(uuid.uuid4()), "email": body.email, "full_name": body.full_name}
 
     # 生成 JWT，注册后即可直接调用受保护接口
     token = create_access_token(
@@ -115,7 +116,7 @@ async def login(body: LoginRequest) -> dict[str, Any]:
     logger.info("user_login", email=body.email)
 
     mock_user: dict[str, Any] = {
-        "id": 1,
+        "id": str(uuid.uuid4()),
         "email": body.email,
         "full_name": "测试用户",
     }

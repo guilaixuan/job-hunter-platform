@@ -45,6 +45,7 @@ interface Message {
   sender_type: "self" | "peer" | "auto_reply";
   content: string;
   created_at: string;
+  is_read?: boolean;
 }
 
 /* ================================================================
@@ -362,24 +363,28 @@ function ChatView({
   // ── Mutation: Mark read ──────────────────────────────────────
 
   const markReadMutation = useMutation({
-    mutationFn: () =>
+    mutationFn: (messageIds: string[]) =>
       api.post("/messages/mark-read", {
-        platform,
-        peer_id: peerId,
+        message_ids: messageIds,
       }),
     onSuccess: () => {
       queryClient.invalidateQueries({ queryKey: ["conversations"] });
     },
   });
 
-  // ── Mark as read on entering ─────────────────────────────────
+  // ── Mark unread messages as read ─────────────────────────────
 
   useEffect(() => {
-    if (platform && peerId) {
-      markReadMutation.mutate();
+    if (messages && messages.length > 0) {
+      const unreadIds = messages
+        .filter((m) => m.is_read === false)
+        .map((m) => m.id);
+      if (unreadIds.length > 0) {
+        markReadMutation.mutate(unreadIds);
+      }
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [platform, peerId]);
+  }, [messages]);
 
   // ── Auto-scroll to bottom ────────────────────────────────────
 

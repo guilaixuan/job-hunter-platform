@@ -27,9 +27,9 @@ export default defineConfig({
       default_popup: "entrypoints/popup/index.html",
       default_title: "Job Hunter",
       default_icon: {
-        "16": "icons/16.png",
-        "48": "icons/48.png",
-        "128": "icons/128.png",
+        "16": "icons/icon.svg",
+        "48": "icons/icon.svg",
+        "128": "icons/icon.svg",
       },
     },
     background: {

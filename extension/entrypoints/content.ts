@@ -607,9 +607,9 @@ async function handleApplyCommand(cmd: ApplyCommand): Promise<void> {
     if (!applyBtn) {
       sendToBackground({
         type: "apply_result",
-        success: false,
-        error: "未找到投递按钮",
-        job_url: cmd.job_url,
+        application_id: cmd.application_id,
+        status: "failed",
+        platform_response: "未找到投递按钮",
       });
       console.warn("[JobHunter] 未找到投递按钮");
       return;
@@ -626,9 +626,9 @@ async function handleApplyCommand(cmd: ApplyCommand): Promise<void> {
         () => {
           sendToBackground({
             type: "apply_result",
-            success: false,
-            error: "用户取消投递",
-            job_url: cmd.job_url,
+            application_id: cmd.application_id,
+            status: "failed",
+            platform_response: "用户取消投递",
           });
         },
       );
@@ -640,9 +640,9 @@ async function handleApplyCommand(cmd: ApplyCommand): Promise<void> {
     console.error("[JobHunter] 投递执行失败:", err);
     sendToBackground({
       type: "apply_result",
-      success: false,
-      error: String(err),
-      job_url: cmd.job_url,
+      application_id: cmd.application_id,
+      status: "failed",
+      platform_response: String(err),
     });
   }
 }
@@ -688,10 +688,9 @@ async function executeApply(button: Element, cmd: ApplyCommand): Promise<void> {
 
   sendToBackground({
     type: "apply_result",
-    success,
-    job_url: cmd.job_url,
-    platform: currentPlatform,
-    timestamp: new Date().toISOString(),
+    application_id: cmd.application_id,
+    status: success ? "success" : "failed",
+    platform_response: success ? "OK" : "投递可能失败",
   });
 
   console.log(`[JobHunter] 投递${success ? "成功" : "可能失败"}`);
